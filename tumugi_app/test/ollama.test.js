@@ -8,8 +8,9 @@ const assert = require("node:assert/strict");
 
 const ollama = require("../js/ollama");
 const {
-  DEFAULT_MODEL, NUM_CTX, buildPrefillRequest, readTimings, hasModel, isModelMissing,
+  DEFAULT_MODEL, NUM_CTX, TIMEOUTS, buildPrefillRequest, readTimings, hasModel, isModelMissing,
 } = ollama;
+const { readTimeoutMs } = require("../safe-fetch");
 
 // -----------------------------------------
 // 使うモデル（DEFAULT_MODEL だけで決める。PC に保存した値は読まない。レビューの C1）
@@ -18,6 +19,21 @@ test("使うモデルは DEFAULT_MODEL（gemma4:e4b）だけで決め、保存�
   assert.equal(DEFAULT_MODEL, "gemma4:e4b");
   assert.equal(ollama.getOllamaModel, undefined);
   assert.equal(ollama.MODEL_KEY, undefined);
+});
+
+// -----------------------------------------
+// TIMEOUTS（画面が Ollama を待つ長さ。レビューの E2）
+// -----------------------------------------
+test("TIMEOUTS: どれも main.js が受け付ける長さ（1秒〜5分の整数）で、Node の fetch の既定（5分）より短い", () => {
+  assert.deepEqual(Object.keys(TIMEOUTS).sort(), ["checkMs", "judgeMs", "replyFirstPieceMs", "replyPieceGapMs"]);
+  for (const [name, ms] of Object.entries(TIMEOUTS)) {
+    // 受け付けない値だと、main.js は時間切れを付けない（付け忘れと同じになる）
+    assert.equal(readTimeoutMs(ms), ms, `${name} を main.js が受け付けない`);
+    assert.ok(ms < 300000, `${name} が5分より短くない（付けても効かない）`);
+  }
+  // かけらのあいだは、最初のかけらまでより短い（最初は、モデルの読み込みと順番待ちを含むため）
+  assert.ok(TIMEOUTS.replyPieceGapMs < TIMEOUTS.replyFirstPieceMs);
+  assert.ok(Object.isFrozen(TIMEOUTS));
 });
 
 // -----------------------------------------

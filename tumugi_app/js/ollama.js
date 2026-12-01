@@ -1,6 +1,6 @@
 // =========================================
 // js/ollama.js
-// Ollama の呼び出しの設定（モデル名・num_ctx・先読み用の body・時間の読み取り）と、
+// Ollama の呼び出しの設定（モデル名・num_ctx・先読み用の body・時間の読み取り・待つ長さ）と、
 // 使うモデルが入っているかの確かめを1か所にまとめる。
 // 画面（index.html から script.js より先に読み込む）と、単体テスト（test/ollama.test.js）の両方から使う。
 //
@@ -23,6 +23,17 @@
 
   const DEFAULT_MODEL = "gemma4:e4b";
   const NUM_CTX       = 8192;
+
+  // 画面が Ollama を待つ長さ（ミリ秒。レビューの E2）。この長さのうちに答えないときは、知らせを出して入力を戻す。
+  // 裏の呼び出し（整え・記憶の抽出・要約）には付けない（入力を止めず、途中で切ると、作業とキャッシュがむだになるため）。
+  // main.js（safe-fetch.js の readTimeoutMs）が受け付けるのは1秒〜5分の整数だけで、ほかの値では時間切れが付かない
+  // （test/ollama.test.js が確かめる）
+  const TIMEOUTS = Object.freeze({
+    judgeMs:           180000, // 安全の判定（まとめて受け取る）。CPU だけの遅い PC の、ログインしてすぐの1回目（見込み1〜2分）も切らない長さ
+    replyFirstPieceMs: 180000, // 返事の、最初のかけらが届くまで（判定と同じ考え）
+    replyPieceGapMs:    60000, // 返事の、かけらとかけらのあいだ（ふつうは1秒もあかない）
+    checkMs:            10000, // 起動のときの確かめ（/api/tags）。モデルを動かさないので、すぐ答える
+  });
 
   // 先読みと整え用の body。messages の最後が assistant だと、Ollama はその続きを書く形で読む。
   // 書かせるのは1語だけ（num_predict: 1）で、読ませた入力をキャッシュに残すのが目的
@@ -79,7 +90,7 @@
   }
 
   const api = Object.freeze({
-    DEFAULT_MODEL, NUM_CTX,
+    DEFAULT_MODEL, NUM_CTX, TIMEOUTS,
     buildPrefillRequest, readTimings, hasModel, isModelMissing,
   });
 

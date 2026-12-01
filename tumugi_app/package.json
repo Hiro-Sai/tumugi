@@ -22,6 +22,7 @@
       "net-policy.js",
       "memory-crypto.js",
       "ollama-relay.js",
+      "safe-fetch.js",
       "task-queue.js",
       "ipc-guard.js",
       "index.html",

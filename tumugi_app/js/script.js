@@ -534,17 +534,26 @@ function removeBubble(bubble) {
 // 裏で並行して進められるようにし、パート間のレイテンシを縮める。
 // =========================
 
+// 声の作成（audio_query・synthesis）を、1回ごとに待つ長さ。ふつうは数秒で終わる（レビューの E2）
+const VOICEVOX_TIMEOUT_MS = 30000;
+// 起動のときの確かめ（/version）を待つ長さ（checkConnections）
+const VOICEVOX_CHECK_TIMEOUT_MS = 5000;
+// 声を作れなかった理由のうち、「声が出せない」と知らせるもの（つながらない・時間切れ）。ほかの失敗は、知らせずに文字だけにする
+const VOICE_NOTICE_REASONS = Object.freeze(["connection_refused", "timeout"]);
+
 // テキストからVOICEVOXの音声を合成し、{ url: 再生用のBlob URL, timeline: 口パクの表 } を返す（再生はしない）。
-// 口パクの表は audio_query の音ごとの長さから作る（js/lipsync.js）
+// 口パクの表は audio_query の音ごとの長さから作る（js/lipsync.js）。
+// 失敗したときは例外を投げる。つながらない・時間切れのときは、その理由（VOICE_NOTICE_REASONS）を例外の文にする
 async function synthesizeVoice(text) {
   const speaker = 8;
 
   const queryRes = await window.electronAPI.netVoicevox({
     path: `/audio_query?text=${encodeURIComponent(text)}&speaker=${speaker}`,
     method: "POST",
+    timeoutMs: VOICEVOX_TIMEOUT_MS,
   });
   if (!queryRes.ok) {
-    throw new Error(queryRes.reason === "connection_refused" ? "connection_refused" : "audio_query failed");
+    throw new Error(VOICE_NOTICE_REASONS.includes(queryRes.reason) ? queryRes.reason : "audio_query failed");
   }
   const queryJson = queryRes.data;
 
@@ -553,9 +562,10 @@ async function synthesizeVoice(text) {
     method: "POST",
     body: queryJson,
     responseType: "arraybuffer",
+    timeoutMs: VOICEVOX_TIMEOUT_MS,
   });
   if (!voiceRes.ok) {
-    throw new Error(voiceRes.reason === "connection_refused" ? "connection_refused" : "synthesis failed");
+    throw new Error(VOICE_NOTICE_REASONS.includes(voiceRes.reason) ? voiceRes.reason : "synthesis failed");
   }
 
   const audioBlob = new Blob([voiceRes.data], { type: "audio/wav" });
@@ -626,7 +636,7 @@ async function playVoice(voice) {
 async function speakWithVOICEVOX(text) {
   const result = await synthesizeVoiceSafe(text);
   if (result instanceof Error) {
-    if (result.message === "connection_refused") showVoicevoxWarning();
+    if (VOICE_NOTICE_REASONS.includes(result.message)) showVoicevoxWarning();
     return;
   }
   await playVoice(result);
@@ -638,11 +648,14 @@ async function speakWithVOICEVOX(text) {
 // パート間のレイテンシ（無音の間）を縮める。
 // lineBubble：返事を受け取りながら少しずつ line を出した吹き出し（askOllama が渡す）。あるときは、
 // 最初のパートで吹き出しを足さず、これを確かめたあとの line にして使う（途中の文字と違っていても、確かめたあとが正しい）。
+// 声の作成が時間切れになったら、この返事の残りのパートは声を作らず、文字だけ出す
+// （VOICEVOX が止まっているときに、パートごとに待たせないため。次の返事では、また声を試す。レビューの E2）。
 // =========================
 async function showTwoPartResponse(line, share, question, lineBubble = null) {
   const parts = [line, share, question].filter(Boolean);
   if (parts.length === 0) return;
 
+  let voiceTimedOut = false;
   let nextSynthesis = synthesizeVoiceSafe(parts[0]);
 
   for (let i = 0; i < parts.length; i++) {
@@ -653,16 +666,18 @@ async function showTwoPartResponse(line, share, question, lineBubble = null) {
       addMessage(parts[i], "ai");
     }
 
+    // 声を作らないパート（時間切れのあと）は null
     const result = await nextSynthesis;
+    if (result instanceof Error && result.message === "timeout") voiceTimedOut = true;
 
     // 今回のパートの再生と並行して、次のパートの合成を先に始めておく
     if (i + 1 < parts.length) {
-      nextSynthesis = synthesizeVoiceSafe(parts[i + 1]);
+      nextSynthesis = voiceTimedOut ? null : synthesizeVoiceSafe(parts[i + 1]);
     }
 
     if (result instanceof Error) {
-      if (result.message === "connection_refused") showVoicevoxWarning();
-    } else {
+      if (VOICE_NOTICE_REASONS.includes(result.message)) showVoicevoxWarning();
+    } else if (result) {
       await playVoice(result);
     }
 
@@ -704,6 +719,8 @@ async function showCrisisSupportMessages(userText) {
 // - 判定の理由（reason）は、発言の中身を含むので保存も表示もしない
 // 呼び出しに失敗したときは、危機なし・ハラスメントなしとして返事に進む
 // （キーワードの安全網は別にある。Ollama につながらないときは、返事の呼び出しでエラーを表示する）。
+// ただし、決めた長さ（TumugiOllama.TIMEOUTS.judgeMs）のうちに答えないときは、timedOut を真にして返す。
+// 呼んだ側（handleUserInput）は、返事を頼まずに知らせを出す（同じ Ollama に頼んでも、待たされる見込みが高いため。レビューの E2）。
 // ok は呼び出しが成功したか。返事に進む回で失敗したときは、危機・ハラスメントが分からないので感情ログを送らない。
 // readable は、答えから crisis が読めたか（js/safety.js の parseClassification）。
 // キーワードに当たった回も、感情ログに送るかを決めるために呼ぶ（js/safety.js の keywordTurnRecord。
@@ -716,6 +733,7 @@ async function classifySafety(userText) {
     const res = await window.electronAPI.netOllama({
       path: "/api/chat",
       method: "POST",
+      timeoutMs: TumugiOllama.TIMEOUTS.judgeMs, // 待つ長さ（レビューの E2。js/ollama.js）
       body: {
         model: getOllamaModel(),
         messages: TumugiConversation.judgeMessages(ensureConversation(), userText),
@@ -732,7 +750,7 @@ async function classifySafety(userText) {
     const wallMs = Math.round(performance.now() - startedAt);
     if (!res.ok) {
       console.warn("[Safety] 判定の呼び出しに失敗:", res.reason);
-      return none;
+      return { ...none, timedOut: res.reason === "timeout" };
     }
     logTimings("判定", res.data, wallMs);
     return { ok: true, ...TumugiSafety.parseClassification(res.data?.message?.content ?? "") };
@@ -847,6 +865,8 @@ function replyToHistoryText(reply) {
 // 戻り値は { content: 最後に届いた全文, data: 最後の行（語数と時間つき） }。
 // onLine に渡した文は途中のもので、返事が使えるかどうかは、呼んだ側が content で確かめる。
 // Ollama につながらないときなどは例外を投げる（err.reason と err.status 付き。モデルがないときは status が 404）。
+// 決めた長さ（最初のかけらまで・かけらのあいだ。TumugiOllama.TIMEOUTS）のうちに届かないときも、
+// 例外を投げる（err.reason が "timeout"。レビューの E2）。
 // stream は main.js が付けるので、body には書かない。
 async function requestReply(messages, onLine) {
   const startedAt = performance.now();
@@ -856,6 +876,8 @@ async function requestReply(messages, onLine) {
   const ollamaRes = await window.electronAPI.netOllamaStream({
     path: "/api/chat",
     method: "POST",
+    firstPieceTimeoutMs: TumugiOllama.TIMEOUTS.replyFirstPieceMs, // 待つ長さ（レビューの E2。js/ollama.js）
+    pieceGapTimeoutMs:   TumugiOllama.TIMEOUTS.replyPieceGapMs,
     body: {
       model: getOllamaModel(),
       messages,
@@ -1234,6 +1256,7 @@ function onTextInputKeydown(event) {
 // 2. 判定専用の呼び出し（キーワードで拾えない遠回しな表現。classifySafety）
 // ハラスメント検知は 2 のみ（受害/加害を区別）。
 // 危機と判定したら返事は作らず、相談先を案内する。
+// 判定が時間切れのときも返事は作らず、知らせと代わりの返事を出す（replyAfterFailure。レビューの E2）。
 // キーワードに当たった回は、判定を待たずに案内する。感情ログに送るかだけを、裏で判定に確かめてから決める
 // （誤検知や冗談を、危機として記録しないため。レビューの A1。recordKeywordTurn）。
 // 感情ログに送るのはユーザーの気持ち（返事の userEmotion）。つむぎの表情（emotion）は立ち絵だけに使う。
@@ -1289,28 +1312,16 @@ async function handleUserInput(userText) {
 
     let reply;
 
-    try {
-      reply = await askOllama(userText);
-    } catch (err) {
-      console.error("[Ollama]", err);
-      const isConnectError = err.reason === "connection_refused";
-      if (isConnectError) {
-        addMessage(
-          "⚠️ Ollamaに繋がらなかったみたい…\n" +
-          `「ollama run ${getOllamaModel()}」が起動しているか確認してね`,
-          "ai"
-        );
-      } else if (TumugiOllama.isModelMissing(err)) {
-        showModelMissingMessage();
-      } else {
-        addMessage("え、ちょっとあーし頭真っ白になっちゃった…もっかい話しかけてくれる？", "ai");
+    if (safety.timedOut) {
+      // 判定が時間切れのときは、返事を頼まない。同じ Ollama に頼んでも、待たされる見込みが高いため（レビューの E2）
+      reply = replyAfterFailure(userText, { reason: "timeout" });
+    } else {
+      try {
+        reply = await askOllama(userText);
+      } catch (err) {
+        console.error("[Ollama]", err);
+        reply = replyAfterFailure(userText, err);
       }
-      reply = getFallback();
-
-      // askOllama は、例外を投げるときは履歴に足さない。ここで、発言と代わりの返事の組で足す
-      // （判定用と返事用の並びをそろえたまま、次の回へ進むため）。上の画面に出した案内は、履歴に入れない。
-      // 整え（返事・判定）は送らない（つながっていないため）。次の回は整えなしで読むので、遅くなるだけで中身は変わらない
-      TumugiConversation.addExchange(ensureConversation(), userText, replyToHistoryText(reply), "");
     }
 
     if (TumugiSafety.EMOTIONS.includes(reply.emotion)) {
@@ -1334,6 +1345,35 @@ async function handleUserInput(userText) {
     // 回の途中でログインの期限切れに気づいていたら、返事や案内を出し終えた今、知らせを出す
     if (sessionExpired) showSessionExpiredNotice();
   }
+}
+
+// 返事を作れなかったときに、理由に合わせた知らせを出し、代わりの返事を返す（handleUserInput）。
+// 理由：Ollama につながらない・時間切れ（判定か返事。レビューの E2）・モデルが入っていない・そのほか。
+// askOllama は、例外を投げるときは履歴に足さない。ここで、発言と代わりの返事の組で足す
+// （判定用と返事用の並びをそろえたまま、次の回へ進むため）。知らせは、履歴に入れない。
+// 整え（返事・判定）は送らない（つながらない・待たされるため）。次の回は整えなしで読むので、遅くなるだけで中身は変わらない
+function replyAfterFailure(userText, err) {
+  if (err.reason === "connection_refused") {
+    addMessage(
+      "⚠️ Ollamaに繋がらなかったみたい…\n" +
+      `「ollama run ${getOllamaModel()}」が起動しているか確認してね`,
+      "ai"
+    );
+  } else if (err.reason === "timeout") {
+    addMessage(
+      "⚠️ 考えるのに時間がかかりすぎちゃった…\n" +
+      "少し待ってから、もう一回話しかけてね。何回も続くときは、Ollamaを起動し直してみてね",
+      "ai"
+    );
+  } else if (TumugiOllama.isModelMissing(err)) {
+    showModelMissingMessage();
+  } else {
+    addMessage("え、ちょっとあーし頭真っ白になっちゃった…もっかい話しかけてくれる？", "ai");
+  }
+
+  const reply = getFallback();
+  TumugiConversation.addExchange(ensureConversation(), userText, replyToHistoryText(reply), "");
+  return reply;
 }
 
 // =========================
@@ -1899,11 +1939,24 @@ function onVoicevoxSettled(ok) {
   if (greeting !== null && !isBusy && !isSpeaking && !sessionExpired) speakWithVOICEVOX(greeting);
 }
 
+// 待つ長さは、Ollama が10秒（TumugiOllama.TIMEOUTS.checkMs）、VOICEVOX が5秒（VOICEVOX_CHECK_TIMEOUT_MS）。
+// どちらも、動いていればすぐ答える（レビューの E2）。
 async function checkConnections() {
-  const ollamaRes = await window.electronAPI.netOllama({ path: "/api/tags", method: "GET" });
+  const ollamaRes = await window.electronAPI.netOllama({
+    path: "/api/tags",
+    method: "GET",
+    timeoutMs: TumugiOllama.TIMEOUTS.checkMs,
+  });
   const currentModel = getOllamaModel();
 
-  if (!ollamaRes.ok) {
+  if (!ollamaRes.ok && ollamaRes.reason === "timeout") {
+    // 動いてはいるが、答えない（固まっているなど）
+    addMessage(
+      "⚠️ Ollamaから返事がないみたい…\n" +
+      "Ollamaを起動し直してから、もう一度試してね",
+      "ai"
+    );
+  } else if (!ollamaRes.ok) {
     addMessage(
       "⚠️ Ollamaが起動していないみたい…\n" +
       `「ollama run ${currentModel}」を実行してからもう一度試してね`,
@@ -1916,7 +1969,11 @@ async function checkConnections() {
 
   // VOICEVOX の音声エンジンはアプリ（main.js）が起動する。答えないときは、起動の途中かもしれないので、待たずに先へ進む。
   // waitVoicevox は、アプリが起動した音声エンジンの準備が終わったときに答える（もう終わっていればすぐ。アプリが起動していないとき＝入っていないときなどは、すぐ false）
-  const voicevoxRes = await window.electronAPI.netVoicevox({ path: "/version", method: "GET" });
+  const voicevoxRes = await window.electronAPI.netVoicevox({
+    path: "/version",
+    method: "GET",
+    timeoutMs: VOICEVOX_CHECK_TIMEOUT_MS,
+  });
   if (voicevoxRes.ok) {
     setVoiceState("ready");
     return;

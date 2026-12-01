@@ -5,7 +5,8 @@ const { spawn } = require("child_process");
 const Store = require("electron-store");
 const { buildRelayUrl, isLocalRequestUrl, isAllowedNavigation, isAllowedOllamaModel } = require("./net-policy");
 const { newSalt, deriveMemoryKey, encryptMemory, reencryptMemory, openMemoryRecord } = require("./memory-crypto");
-const { STREAM_PIECE_CHANNEL, withRelayOptions, createLineSplitter } = require("./ollama-relay");
+const { STREAM_PIECE_CHANNEL, withRelayOptions, fetchOllamaStream } = require("./ollama-relay");
+const { safeFetch, readTimeoutMs } = require("./safe-fetch");
 const { createTaskQueue } = require("./task-queue");
 const { SESSION_KEYS, isAllowedStoreKey, isSessionKey, isTrustedSender } = require("./ipc-guard");
 
@@ -536,54 +537,11 @@ app.on("will-quit", () => {
 });
 
 // =========================================
-// 共通fetchラッパー
-// 戻り値は必ずこの2形式のどちらか：
-//   成功: { ok: true, status, data }
-//   失敗: { ok: false, reason: "connection_refused"|"http_error"|"invalid_json"|"unknown"|"forbidden", status?, message?, data? }
-// responseType: "json"（デフォルト） | "arraybuffer" | "none"
-// "forbidden" だけは safeFetch ではなく、呼ぶ前に返す
-// （許可リストにない中継は下の rejectRelay、PC の外で動くモデルは rejectModel）。
+// 中継の共通の部品
+// fetch（safeFetch）と、画面から受け取った待つ長さの確かめ（readTimeoutMs）は safe-fetch.js、
+// 返事を少しずつ受け取る部品（fetchOllamaStream）は ollama-relay.js にある（レビューの E2・E4 で移した）。
+// 戻り値の形は safe-fetch.js の safeFetch の説明のとおり。"forbidden" だけは、下の rejectRelay・rejectModel で返す。
 // =========================================
-async function safeFetch(url, { method = "GET", headers = {}, body, responseType = "json" } = {}) {
-  let response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body: body !== undefined
-        ? (typeof body === "string" ? body : JSON.stringify(body))
-        : undefined,
-    });
-  } catch (err) {
-    return { ok: false, reason: "connection_refused", message: err.message };
-  }
-
-  if (!response.ok) {
-    let errBody = null;
-    try { errBody = await response.json(); } catch { /* JSONでなければ無視 */ }
-    return { ok: false, reason: "http_error", status: response.status, data: errBody };
-  }
-
-  if (responseType === "none") {
-    return { ok: true, status: response.status, data: null };
-  }
-
-  if (responseType === "arraybuffer") {
-    try {
-      const buf = await response.arrayBuffer();
-      return { ok: true, status: response.status, data: buf };
-    } catch (err) {
-      return { ok: false, reason: "unknown", message: err.message };
-    }
-  }
-
-  try {
-    const data = await response.json();
-    return { ok: true, status: response.status, data };
-  } catch (err) {
-    return { ok: false, reason: "invalid_json", message: err.message };
-  }
-}
 
 // 許可リストにない中継を拒否する。
 // ログには「?」より前だけを出す（VOICEVOX のクエリには会話の文章が入るため）。
@@ -602,8 +560,10 @@ function rejectModel(model) {
 
 // =========================================
 // IPC: Ollama への中継
+// 待つ長さ（timeoutMs）は、画面が待つ呼び出し（安全の判定・起動のときの確かめ）だけが付ける。
+// 受け取った長さは readTimeoutMs で確かめてから使う（レビューの E2。理由と、付けない呼び出しは safe-fetch.js の先頭）
 // =========================================
-handleIpc("net:ollamaRequest", async (event, { path: reqPath, method, body } = {}) => {
+handleIpc("net:ollamaRequest", async (event, { path: reqPath, method, body, timeoutMs } = {}) => {
   const httpMethod = method || "GET";
   const url = buildRelayUrl("ollama", reqPath, httpMethod);
   if (!url) return rejectRelay("ollama", httpMethod, reqPath);
@@ -615,6 +575,7 @@ handleIpc("net:ollamaRequest", async (event, { path: reqPath, method, body } = {
     headers: sendBody !== undefined ? { "Content-Type": "application/json" } : {},
     body: sendBody,
     responseType: "json",
+    timeoutMs: readTimeoutMs(timeoutMs),
   });
 });
 
@@ -622,31 +583,25 @@ handleIpc("net:ollamaRequest", async (event, { path: reqPath, method, body } = {
 // 戻り値は net:ollamaRequest と同じ形で、成功のときは data.message.content に全文が入る。
 // 画面は requestId で、自分が頼んだ分のかけらだけを受け取る。
 // 会話の中身（body・かけら・全文）はログに出さない。
+// 待つ長さ（最初のかけらまで・かけらのあいだ）は画面から受け取り、読み方と時間切れは ollama-relay.js の fetchOllamaStream に任せる
+// （レビューの E2）。
 const STREAM_REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-handleIpc("net:ollamaStream", async (event, requestId, { path: reqPath, method, body } = {}) => {
+handleIpc("net:ollamaStream", async (event, requestId, { path: reqPath, method, body, firstPieceTimeoutMs, pieceGapTimeoutMs } = {}) => {
   const url = buildRelayUrl("ollama", reqPath, method);
   if (typeof requestId !== "string" || !STREAM_REQUEST_ID.test(requestId) || method !== "POST" || !url) {
     return rejectRelay("ollama", method, reqPath);
   }
   if (!isAllowedOllamaModel(body?.model)) return rejectModel(body?.model);
 
-  let response;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...withChatOptions(body), stream: true }),
-    });
-  } catch (err) {
-    return { ok: false, reason: "connection_refused", message: err.message };
-  }
-
-  if (!response.ok) return { ok: false, reason: "http_error", status: response.status };
-
-  return readOllamaStream(response, (piece) => {
-    if (!event.sender.isDestroyed()) event.sender.send(STREAM_PIECE_CHANNEL, requestId, piece);
-  });
+  return fetchOllamaStream(
+    url,
+    { ...withChatOptions(body), stream: true },
+    (piece) => {
+      if (!event.sender.isDestroyed()) event.sender.send(STREAM_PIECE_CHANNEL, requestId, piece);
+    },
+    { firstPieceMs: readTimeoutMs(firstPieceTimeoutMs), pieceGapMs: readTimeoutMs(pieceGapTimeoutMs) }
+  );
 });
 
 // Ollama に送る会話に、main.js 側で決める設定を足す
@@ -656,73 +611,11 @@ function withChatOptions(body) {
   return withRelayOptions(body, { keepAlive: EXHIBIT_MODE ? EXHIBIT_KEEP_ALIVE : null, cpuOnly: CPU_ONLY });
 }
 
-// Ollama の返事を最後まで読み、かけらが届くたびに onPiece に渡す。戻り値は safeFetch と同じ形。
-// 最後の行（done: true）を土台にして、message.content には届いたかけらをつないだ全文を入れる。
-async function readOllamaStream(response, onPiece) {
-  let content = "";
-  let lastLine = null;
-
-  // 1行を読む。読めない行・エラーの行なら失敗の戻り値を、そうでなければ null を返す
-  function readLine(line) {
-    let parsed;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      return { ok: false, reason: "invalid_json" };
-    }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { ok: false, reason: "invalid_json" };
-    }
-    if (parsed.error) return { ok: false, reason: "unknown", message: String(parsed.error) };
-
-    const piece = parsed.message?.content;
-    if (typeof piece === "string" && piece !== "") {
-      content += piece;
-      onPiece(piece);
-    }
-    if (parsed.done === true) lastLine = parsed;
-    return null;
-  }
-
-  let reader = null;
-  try {
-    reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    const splitter = createLineSplitter();
-
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      for (const line of splitter.push(decoder.decode(value, { stream: true }))) {
-        const failure = readLine(line);
-        if (failure) return failure;
-      }
-    }
-    // 読み終えたあとに残っている分
-    for (const line of [...splitter.push(decoder.decode()), ...splitter.flush()]) {
-      const failure = readLine(line);
-      if (failure) return failure;
-    }
-  } catch (err) {
-    return { ok: false, reason: "unknown", message: err.message };
-  } finally {
-    // 読み終えていれば何も起きない。途中で読むのをやめたときは、つなぎっぱなしにしない
-    if (reader) reader.cancel().catch(() => {});
-  }
-
-  // 最後の行（done: true）が届かなかったら、返事が途中で切れている
-  if (!lastLine) return { ok: false, reason: "unknown", message: "stream_ended_without_done" };
-  return {
-    ok: true,
-    status: response.status,
-    data: { ...lastLine, message: { role: "assistant", content } },
-  };
-}
-
 // =========================================
 // IPC: VOICEVOX への中継
+// 待つ長さ（timeoutMs）は、画面が付ける（声の作成・起動のときの確かめ。レビューの E2）
 // =========================================
-handleIpc("net:voicevoxRequest", async (event, { path: reqPath, method, body, responseType } = {}) => {
+handleIpc("net:voicevoxRequest", async (event, { path: reqPath, method, body, responseType, timeoutMs } = {}) => {
   const httpMethod = method || "GET";
   const url = buildRelayUrl("voicevox", reqPath, httpMethod);
   if (!url) return rejectRelay("voicevox", httpMethod, reqPath);
@@ -731,11 +624,14 @@ handleIpc("net:voicevoxRequest", async (event, { path: reqPath, method, body, re
     headers: body !== undefined ? { "Content-Type": "application/json" } : {},
     body,
     responseType: responseType === "arraybuffer" ? "arraybuffer" : "json",
+    timeoutMs: readTimeoutMs(timeoutMs),
   });
 });
 
 // =========================================
 // IPC: API サーバーへの中継
+// 待つ長さは付けない（Node の fetch の既定の5分だけ）。時間切れにすると、サーバーでは済んだ変更を、
+// 画面では失敗と出してしまうため（レビューの E2。LAN に出すとき（E7）に考える。safe-fetch.js の先頭）
 // =========================================
 // 画面からの中継（net:serverRequest）と、起動のときの片付け（下の clearLeftoverAuth）で使う
 async function requestServer({ path: reqPath, method, body, token } = {}) {
