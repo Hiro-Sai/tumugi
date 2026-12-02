@@ -6,6 +6,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
+    "lint": "eslint .",
     "build-win": "electron-builder --win"
   },
   "build": {
@@ -61,7 +62,10 @@
     "electron-store": "^8.2.0"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "electron": "^45.2.3",
-    "electron-builder": "^24.0.0"
+    "electron-builder": "^24.0.0",
+    "eslint": "10.15.0",
+    "globals": "17.14.0"
   }
 }

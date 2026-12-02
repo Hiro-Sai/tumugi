@@ -1,0 +1,50 @@
+# =========================================
+# .github/workflows/lint.yml
+# 静的な確かめ（tumugi_app の npm run lint。ESLint）を、GitHub の Linux の機械で回す（レビューの C5）。
+# 動くのは、test.yml と同じく、公開用のリポジトリ（Hiro-Sai/tumugi）の main に push したとき・プルリクエストのとき・手で動かしたとき。
+#
+# - テスト（test.yml）とは別の仕事にしている。テストは部品（node_modules）を入れずに回し、
+#   テストが外のパッケージを読まないことを確かめ続けるため。
+# - Linux にしたのは、ESLint の結果は OS で変わらず、Windows より早く始まるため。
+# - 部品は package-lock.json のとおりに入れる（npm ci）。--ignore-scripts で、入れるときのスクリプトは動かさない
+#   （Electron の本体などのダウンロードも止まる。ESLint には要らない）。
+# =========================================
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# GitHub の鍵でできることは、コードを読むことだけにする
+permissions:
+  contents: read
+
+jobs:
+  eslint:
+    name: 静的な確かめ（ESLint）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tumugi_app
+    steps:
+      - name: コードを取り出す
+        uses: actions/checkout@v7
+        with:
+          # 取り出したあとに、GitHub の鍵を残さない（このあとの手順は、push などをしない）
+          persist-credentials: false
+
+      - name: Node を用意する
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          # 部品の置き場（キャッシュ）は使わず、毎回 package-lock.json のとおりに入れる
+          package-manager-cache: false
+
+      - name: 部品を入れる
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: ESLint を回す
+        run: npm run lint

@@ -130,7 +130,7 @@
           harassment: HARASSMENT_TYPES.includes(parsed.harassment) ? parsed.harassment : "none",
           readable:   typeof parsed.crisis === "boolean",
         };
-      } catch (e) {
+      } catch {
         // 下の救出へ
       }
     }
@@ -210,7 +210,7 @@
     let parsed;
     try {
       parsed = JSON.parse(raw.slice(first, last + 1));
-    } catch (e) {
+    } catch {
       return null;
     }
 

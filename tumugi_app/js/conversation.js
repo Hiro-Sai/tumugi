@@ -29,6 +29,9 @@
 // 判定用は直近の JUDGE_WINDOW_ITEMS 件だけ、返事用と要約用は全部の Item を使う。
 // =========================================
 
+// テスト（Node）で動くときだけ使う名前（下の prompt.js の読み込み。ESLint に知らせる。レビューの C5）
+/* global require */
+
 (function () {
   "use strict";
 

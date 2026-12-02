@@ -1,3 +1,9 @@
+// ほかのファイルの名前（index.html で、このファイルより先に読み込む。ESLint に知らせる。レビューの C5）
+//   utils.js・auth.js の関数と値
+/* global escapeHtml, AUTH_EMPLOYEE_KEY, getStoredToken, getStoredIsAdmin, requireAuthOrRedirect, logout */
+//   部品（js/ の、名前を1つだけ出すファイル。読み込む順）
+/* global TumugiSafety, TumugiPrompt, TumugiOllama, TumugiConversation, TumugiPassword, TumugiLipSync, TumugiChatView, NoticeView, TumugiMemoryRules, TumugiDialogFocus */
+
 const avatar   = document.getElementById("avatar");
 const chatArea = document.getElementById("chatArea");
 
@@ -41,6 +47,10 @@ let turnInProgress = false;
 // ログインの期限が切れたか（サーバーに 401 で断られたときも）。立ったら入力を止め、回が終わってから知らせを出す。
 // ログイン画面へは、本人が知らせのボタンを押したときだけ移る（markSessionExpired・showSessionExpiredNotice）
 let sessionExpired = false;
+
+// 窓を閉じたときに、会話の入力欄に移りたかったが、入力欄が止まっていて移れなかったか（focusTextInputWhenReady）。
+// 立っていたら、入力欄が使えるようになったとき（setButtonBusy）に移る（レビューの D9）
+let focusInputWhenEnabled = false;
 
 // 待たせている履歴の作り直しの頼み（{ summary, dropItems }）。なければ null。
 // 要約と記憶の変更が重なったら、1回にまとめる（mergeRebuild）
@@ -1003,7 +1013,7 @@ async function getConsentMap() {
   try {
     const raw = await window.electronAPI.storeGet(CONSENT_MAP_KEY);
     return (raw && typeof raw === "object") ? raw : {};
-  } catch (e) {
+  } catch {
     return {};
   }
 }
@@ -1157,6 +1167,12 @@ function setButtonBusy(busy) {
   // ログインの期限が切れたあとは、入力を戻さない
   const locked = busy || sessionExpired;
   if (textInput) textInput.disabled = locked;
+  // 窓を閉じたときに移れなかった分（focusTextInputWhenReady）。窓が開いているあいだと、
+  // 本人がほかの所にカーソルを置いたときは動かさない
+  if (!locked && focusInputWhenEnabled && !TumugiDialogFocus.isOpen()) {
+    focusInputWhenEnabled = false;
+    if (textInput && focusIsNowhere()) textInput.focus();
+  }
   // 話題の例も、入力できないあいだは押せない
   document.querySelectorAll("#starters button").forEach((btn) => { btn.disabled = locked; });
   // 送信ボタンは、入力が上限を超えているあいだも押せないので、updateInputLimit で決める
@@ -1382,16 +1398,42 @@ function replyAfterFailure(userText, err) {
 }
 
 // =========================
+// 窓を閉じたあとの戻り先（レビューの D9）
+// 窓は、閉じると開く前にいた所に戻る（js/dialog-focus.js）。戻る所がないとき（起動のときに出る同意・「はじめに」の窓）は、
+// 会話の入力欄に移る。入力欄がまだ止まっている（準備中・あいさつの途中）ときは、使えるようになったときに移る（setButtonBusy）。
+// Esc で閉じるのは、「閉じる」がある記憶・設定・クレジットの3つだけ（同意と「はじめに」は、ボタンで選ぶまで閉じない）
+// =========================
+function focusTextInputWhenReady() {
+  const input = document.getElementById("textInput");
+  if (input && !input.disabled) {
+    focusInputWhenEnabled = false;
+    input.focus();
+  } else {
+    focusInputWhenEnabled = true;
+  }
+}
+
+// カーソルがどこにもないか（閉じた窓の中や、見えない所に残っているときも、ないとみなす）
+function focusIsNowhere() {
+  const active = document.activeElement;
+  return !active || active === document.body || !!active.closest(".over") || active.getClientRects().length === 0;
+}
+
+// =========================
 // クレジットモーダル
 // =========================
 function openCreditModal() {
   const modal = document.getElementById("creditModal");
-  if (modal) modal.style.display = "flex";
+  if (!modal) return;
+  modal.style.display = "flex";
+  TumugiDialogFocus.opened(modal, { onEscape: closeCreditModal });
 }
 
 function closeCreditModal() {
   const modal = document.getElementById("creditModal");
-  if (modal) modal.style.display = "none";
+  if (!modal) return;
+  TumugiDialogFocus.closing(modal, focusTextInputWhenReady);
+  modal.style.display = "none";
 }
 
 // =========================
@@ -1401,12 +1443,16 @@ function openMemoryModal() {
   showResetConfirm(false); // 前に開いたときの確認の行が残らないようにする
   renderMemoryList();
   const modal = document.getElementById("memoryModal");
-  if (modal) modal.style.display = "flex";
+  if (!modal) return;
+  modal.style.display = "flex";
+  TumugiDialogFocus.opened(modal, { onEscape: closeMemoryModal });
 }
 
 function closeMemoryModal() {
   const modal = document.getElementById("memoryModal");
-  if (modal) modal.style.display = "none";
+  if (!modal) return;
+  TumugiDialogFocus.closing(modal, focusTextInputWhenReady);
+  modal.style.display = "none";
 }
 
 // -----------------------------------------
@@ -1688,13 +1734,18 @@ async function openPromptModal() {
   clearPasswordInputs();
   showPasswordChangeResult("");
   const modal = document.getElementById("promptModal");
-  if (modal) modal.style.display = "flex";
+  if (modal) {
+    modal.style.display = "flex";
+    TumugiDialogFocus.opened(modal, { onEscape: closePromptModal });
+  }
   if (!exhibit) refreshNoticeHistory();
 }
 
 function closePromptModal() {
   const modal = document.getElementById("promptModal");
-  if (modal) modal.style.display = "none";
+  if (!modal) return;
+  TumugiDialogFocus.closing(modal, focusTextInputWhenReady);
+  modal.style.display = "none";
 }
 
 // =========================
@@ -1784,12 +1835,15 @@ async function changePassword() {
 // =========================
 function showNoticeModal() {
   const modal = document.getElementById("noticeModal");
-  if (modal) modal.style.display = "flex";
+  if (!modal) return;
+  modal.style.display = "flex";
+  TumugiDialogFocus.opened(modal); // 送信する・しないを選ぶまで閉じないので、Esc では閉じない
 }
 
 function hideNoticeModal() {
   const modal = document.getElementById("noticeModal");
   if (modal) {
+    TumugiDialogFocus.closing(modal, focusTextInputWhenReady);
     modal.style.animation = "fadeIn 0.25s ease reverse both";
     setTimeout(() => { modal.style.display = "none"; }, 250);
   }
@@ -1820,7 +1874,7 @@ async function handleNoticeConsent(consented) {
 // 声の準備（VOICEVOX）がまだのときは、文字だけで出し、準備ができたときに、まだ何も送っていなければ読む（レビューの A7）。
 // =========================
 async function greetOnLogin() {
-  let greeting = null;
+  let greeting;
   try {
     const shouldGreet = await window.electronAPI.consumeGreeting();
     const conv = ensureConversation();
@@ -1853,12 +1907,15 @@ function showSetupModal() {
   const lost = document.getElementById("setupLost");
   if (lost) lost.hidden = !memoryLost;
   const modal = document.getElementById("setupModal");
-  if (modal) modal.style.display = "flex";
+  if (!modal) return;
+  modal.style.display = "flex";
+  TumugiDialogFocus.opened(modal); // 「スキップ」か「会話を始める」を押すまで閉じないので、Esc では閉じない
 }
 
 function hideSetupModal() {
   const modal = document.getElementById("setupModal");
   if (modal) {
+    TumugiDialogFocus.closing(modal, focusTextInputWhenReady);
     modal.style.animation = "fadeIn 0.25s ease reverse both";
     setTimeout(() => { modal.style.display = "none"; }, 250);
   }

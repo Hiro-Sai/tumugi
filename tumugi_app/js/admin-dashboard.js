@@ -7,6 +7,9 @@
 // エラーメッセージとして表示される（このページの表示制御はUIの都合のみ）。
 // =========================================
 
+// ほかのファイルの名前（admin-dashboard.html で、このファイルより先に読み込む。ESLint に知らせる。レビューの C5）
+/* global escapeHtml, requireAuthOrRedirect, logout, loadEmployeesTab, TumugiDashboardView */
+
 // ハラスメントに関する発言の、表に出す順番と名前
 const HARASSMENT_LABELS = {
   received: "受けたという発言",

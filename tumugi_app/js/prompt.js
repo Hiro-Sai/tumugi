@@ -128,7 +128,7 @@
     return stripPlaceholders(template) + (memoryText || "") + (summaryText || "");
   }
 
-  // exchanges：[[ユーザーの発言, つむぎの返事], ...]　memory：既に知っている情報
+  // exchanges：[[ユーザーの発言, つむぎの返事], ...]。memory：既に知っている情報
   function buildMemoryPrompt(exchanges, memory) {
     const talk = exchanges.map(([user, ai]) => `ユーザー：「${user}」\nAIの返答：「${ai}」`).join("\n");
     return `以下の会話から、ユーザーに関する新しい情報を抽出してください。

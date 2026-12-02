@@ -1,6 +1,6 @@
 # 共感AI つむぎ
 
-[![アプリのテスト](https://github.com/Hiro-Sai/tumugi/actions/workflows/test.yml/badge.svg)](https://github.com/Hiro-Sai/tumugi/actions/workflows/test.yml)
+[![アプリのテスト](https://github.com/Hiro-Sai/tumugi/actions/workflows/test.yml/badge.svg)](https://github.com/Hiro-Sai/tumugi/actions/workflows/test.yml) [![静的な確かめ](https://github.com/Hiro-Sai/tumugi/actions/workflows/lint.yml/badge.svg)](https://github.com/Hiro-Sai/tumugi/actions/workflows/lint.yml)
 
 社員がつむぎと話すと、気持ちが匿名で集計され、管理者の画面には組織の傾向だけが出るソフトです。社員向けのデスクトップアプリ（Electron）と、感情ログを集計する管理者向けの API サーバー（PHP）でできています。
 
@@ -36,9 +36,22 @@ cd tumugi_app
 npm test
 ```
 
-node:test で250個（外との通信のルール、IPC の守り、ログインの情報をディスクに書かないこと、ログに気持ちの値を出さないこと、安全判定、危機の案内の相談先、プロンプト、会話の履歴、中継の分け方、中継の時間切れ、返事の読み取り、モデルの確かめ、入力の文字数、記憶の暗号化、記憶の上限、消した記憶が戻らないこと、口パク、パスワードの確認、社員の管理の確かめ、知らせの文、保存の順番待ち、サーバーと同じ決まりか、配る形のビルドの対象）。
+node:test で257個（外との通信のルール、IPC の守り、ログインの情報をディスクに書かないこと、ログに気持ちの値を出さないこと、安全判定、危機の案内の相談先、プロンプト、会話の履歴、中継の分け方、中継の時間切れ、返事の読み取り、モデルの確かめ、入力の文字数、記憶の暗号化、記憶の上限、消した記憶が戻らないこと、口パク、パスワードの確認、社員の管理の確かめ、知らせの文、窓のキーボード操作と入力欄の名前、保存の順番待ち、サーバーと同じ決まりか、配る形のビルドの対象）。
 
-このテストは、main に push するたびに、GitHub Actions（Windows の機械）でも回しています（`.github/workflows/test.yml`）。結果は、いちばん上のバッジに出ます。テストは外のパッケージを読まないので、`npm install` をしなくても動きます。
+このテストは、main に push するたびに、GitHub Actions（Windows の機械）でも回しています（`.github/workflows/test.yml`）。結果は、いちばん上の「test」のバッジに出ます。テストは外のパッケージを読まないので、`npm install` をしなくても動きます。
+
+### 静的な確かめ（ESLint）
+
+```bash
+cd tumugi_app
+npm run lint
+```
+
+動かす前に、名前の打ち間違い・使っていない変数・実行されないコードなどを見つけます（`npm install` で入る ESLint を使います）。決まりは、ESLint のおすすめに、`===` を使う（`== null` だけは許す）・`var` を使わない、の2つを足したものです（`tumugi_app/eslint.config.mjs`）。見るのは `tumugi_app` の中だけです。
+
+画面の JS（`tumugi_app/js/`）は、HTML の `<script>` で読み込み、ファイルどうしで名前を分け合います。ほかのファイルの名前を使うときは、使う側の先頭に `/* global … */` と書き、ほかのファイルに使わせる名前は、出す側の先頭に `/* exported … */` と書きます。どのファイルが何を使っているかは、各ファイルの先頭を見ると分かります。
+
+ESLint も、main に push するたびに、GitHub Actions（Linux の機械）で回しています（`.github/workflows/lint.yml`）。結果は、いちばん上の「lint」のバッジに出ます。テストとは別の仕事にしているのは、テストが外のパッケージを読まないことを確かめ続けるためです。CI では、部品を package-lock.json のとおりに入れ、入れるときのスクリプトは動かしません。
 
 ### サーバー（PHP の API）
 
@@ -72,7 +85,7 @@ docker compose -f compose.test.yaml down
 ## 必要なもの
 
 - Docker Desktop
-- Node.js（22.12 以上。Electron 45 が求めるため）
+- Node.js（22.13 以上。Electron 45 は 22.12 以上、静的な確かめに使う ESLint 10 は 22.13 以上を求めるため）
 - Ollama（新しい版。モデル：`ollama pull gemma4:e4b`）
 - VOICEVOX
 

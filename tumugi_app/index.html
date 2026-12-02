@@ -107,11 +107,13 @@
 
   </div>
 
-  <!-- 重ねる窓。外側の要素（.over）は、script.js が style.display で出し入れする -->
+  <!-- 重ねる窓。外側の要素（.over）は、script.js が style.display で出し入れする。
+       キーボード操作（開いたら窓に移る・Tab は窓の中だけ・Esc・閉じたら元の所に戻る）は js/dialog-focus.js。
+       窓そのものにカーソルを置くので、role="dialog" の要素には tabindex="-1" を付ける（レビューの D9） -->
 
   <!-- 記憶管理モーダル -->
   <div id="memoryModal" class="over" style="display:none;">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="memoryTitle">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="memoryTitle" tabindex="-1">
       <div class="dialog-head">
         <h2 id="memoryTitle">つむぎの記憶</h2>
         <button id="memoryCloseBtn" class="link" type="button">閉じる</button>
@@ -136,7 +138,7 @@
 
   <!-- 設定モーダル（感情記録の送信の確認・変更と、パスワードの変更） -->
   <div id="promptModal" class="over" style="display:none;">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1">
       <div class="dialog-head">
         <h2 id="settingsTitle">設定</h2>
         <button id="privacyCloseBtn" class="link" type="button">閉じる</button>
@@ -189,7 +191,7 @@
 
   <!-- クレジットモーダル -->
   <div id="creditModal" class="over" style="display:none;">
-    <div class="dialog credit-dialog" role="dialog" aria-modal="true" aria-labelledby="creditTitle">
+    <div class="dialog credit-dialog" role="dialog" aria-modal="true" aria-labelledby="creditTitle" tabindex="-1">
       <div class="dialog-head">
         <h2 id="creditTitle">クレジット</h2>
         <button id="creditCloseBtn" class="link" type="button">閉じる</button>
@@ -228,7 +230,7 @@
 
   <!-- 注意事項モーダル（社員ごとに、まだ同意の意思決定をしていない場合のみ表示） -->
   <div id="noticeModal" class="over" style="display:none;">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="noticeTitle" tabindex="-1">
       <h2 id="noticeTitle">ご利用の前に：感情記録の送信について</h2>
       <p>会話の内容そのものは、このPCの外には送信されません。そのうえで、感情記録（危機的な発言・ハラスメントに関する発言の検知結果を含む）を社内サーバーに送信するかどうかを選択してください。</p>
       <div class="two">
@@ -260,7 +262,7 @@
 
   <!-- 初回セットアップモーダル -->
   <div id="setupModal" class="over" style="display:none;">
-    <div class="dialog dialog-narrow" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <div class="dialog dialog-narrow" role="dialog" aria-modal="true" aria-labelledby="setupTitle" tabindex="-1">
       <h2 id="setupTitle">はじめに</h2>
       <!-- 前の記憶を読めなかったときだけ出す（script.js の showSetupModal）。
            p ではなく div にしているのは、隠しているときに、下の段落の間隔（.dialog p + p）を変えないため -->
@@ -293,7 +295,7 @@
   </div>
 
   <!-- utils.js → auth.js → safety.js → prompt.js → ollama.js → conversation.js → password.js → lipsync.js → chat-view.js
-       → notice-view.js → memory-rules.js → script.js の順で読み込む
+       → notice-view.js → memory-rules.js → dialog-focus.js → script.js の順で読み込む
        （conversation.js は読み込み時に TumugiPrompt を使うので、prompt.js より後に置く。script.js は最後） -->
   <script src="js/utils.js"></script>
   <script src="js/auth.js"></script>
@@ -306,6 +308,7 @@
   <script src="js/chat-view.js"></script>
   <script src="js/notice-view.js"></script>
   <script src="js/memory-rules.js"></script>
+  <script src="js/dialog-focus.js"></script>
   <script src="js/script.js"></script>
 </body>
 </html>

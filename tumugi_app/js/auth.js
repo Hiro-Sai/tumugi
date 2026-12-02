@@ -5,6 +5,12 @@
 // サーバー通信はすべて window.electronAPI.netServer() 経由（main.js側で固定URLに限定）
 // =========================================
 
+// ほかのファイルの名前（ESLint に知らせる。レビューの C5）
+//   使う：ログイン画面（login.html）で、このファイルより先に読み込む部品
+/* global TumugiOllama, TumugiSafety, TumugiPassword */
+//   出す：チャット画面（script.js）と、管理者の画面（admin-dashboard.js・admin-employees.js）が使う
+/* exported AUTH_EMPLOYEE_KEY, getStoredToken, getStoredIsAdmin, requireAuthOrRedirect, logout */
+
 const AUTH_TOKEN_KEY      = "auth_token";
 const AUTH_EMPLOYEE_KEY   = "auth_employee_id";
 const AUTH_DEPARTMENT_KEY = "auth_department";
