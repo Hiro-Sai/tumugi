@@ -687,10 +687,15 @@ async function showTwoPartResponse(line, share, question, lineBubble = null) {
   }
 }
 
-// 危機検知時の案内メッセージ（キーワード一致・Ollama判定のどちらから来ても共通）
+// 危機検知時の案内メッセージ（キーワード一致・Ollama判定のどちらから来ても共通）。3つの吹き出しで出して読む。
+// 相談先は、電話2つ（よりそいホットライン・#いのちSOS。どちらも無料・24時間）と、チャット1つ（あなたのいばしょ。24時間・無料・匿名）。
+// 番号と時間は、厚生労働省「まもろうよ こころ」の電話相談・SNS相談のページで確かめた（2026-12-02。レビューの D2）。
+//   https://www.mhlw.go.jp/mamorouyokokoro/soudan/tel/ ・ https://www.mhlw.go.jp/mamorouyokokoro/soudan/sns/
+// 変わったときは、ここと test/crisis-support.test.js を一緒に直す。
 const CRISIS_SUPPORT_LINES = Object.freeze([
   "そんな気持ちになってるんだね…それを話してくれてありがとう。一人で抱えてたんだね。",
-  "今すぐ誰かに話してほしいな。よりそいホットライン（0120-279-338）は24時間つながれるよ。電話が難しければチャットでも相談できるから、試してみてくれない？",
+  "今すぐ誰かに話してほしいな。よりそいホットライン（0120-279-338）と #いのちSOS（0120-061-338）は、どっちも24時間・無料でつながれるよ。",
+  "電話が難しければ、「あなたのいばしょ」っていうチャット相談も、24時間・匿名でできるから、試してみてくれない？",
 ]);
 
 // 案内を出し、その発言と案内を会話の流れ（判定用と返事用の両方の履歴）に残す。
@@ -704,7 +709,7 @@ async function showCrisisSupportMessages(userText) {
   sendPrefill(TumugiConversation.replyPrefillMessages(conv), "整え");
   sendPrefill(TumugiConversation.judgePrefillMessages(conv), "整え（判定）");
 
-  await showTwoPartResponse(CRISIS_SUPPORT_LINES[0], CRISIS_SUPPORT_LINES[1], "");
+  await showTwoPartResponse(CRISIS_SUPPORT_LINES[0], CRISIS_SUPPORT_LINES[1], CRISIS_SUPPORT_LINES[2]);
 }
 
 // =========================
