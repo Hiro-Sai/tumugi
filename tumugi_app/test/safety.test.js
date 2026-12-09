@@ -1,6 +1,6 @@
 // =========================================
 // test/safety.test.js
-// js/safety.js の単体テスト（実行：npm test）
+// js/shared/safety.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
@@ -11,7 +11,7 @@ const path   = require("path");
 const {
   CRISIS_KEYWORDS, USER_EMOTIONS, REPLY_SCHEMA, CLASSIFY_SCHEMA, CLASSIFY_INSTRUCTION,
   hasCrisisKeyword, parseClassification, keywordTurnRecord, parseReply, extractStreamingLine,
-} = require("../js/safety");
+} = require("../js/shared/safety");
 
 // -----------------------------------------
 // hasCrisisKeyword
@@ -230,8 +230,8 @@ test("CLASSIFY_INSTRUCTION: 最初の4行は会話の読み方で、5行目は�
 });
 
 test("CLASSIFY_INSTRUCTION: 判定用の履歴と同じ『つむぎ：』を使う", () => {
-  // 判定用の履歴の assistant の発言は、この文字で始まる（js/conversation.js）。指示の中の呼び方とそろえておく
-  const { JUDGE_SPEAKER_PREFIX } = require("../js/conversation");
+  // 判定用の履歴の assistant の発言は、この文字で始まる（js/chat/conversation.js）。指示の中の呼び方とそろえておく
+  const { JUDGE_SPEAKER_PREFIX } = require("../js/chat/conversation");
   assert.ok(CLASSIFY_INSTRUCTION.includes("「" + JUDGE_SPEAKER_PREFIX + "」"));
 });
 

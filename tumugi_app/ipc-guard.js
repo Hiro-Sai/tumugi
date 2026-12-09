@@ -8,7 +8,7 @@
 
 const { isAllowedNavigation } = require("./net-policy");
 
-// 保存の IPC で、画面側が読み書きしてよいキー。js/auth.js の AUTH_*_KEY と、js/script.js の CONSENT_MAP_KEY。
+// 保存の IPC で、画面側が読み書きしてよいキー。js/shared/auth.js の AUTH_*_KEY と、js/chat/emotion-log.js の CONSENT_MAP_KEY。
 // キーを足すときは、ここにも足すこと（足し忘れると、test/ipc-guard.test.js が落ちる）。
 // 社員ごとの記憶（memory_<社員ID>）は入れない。記憶は memory:* の IPC だけが、ログインした社員の分を扱う。
 const STORE_KEYS = Object.freeze([
@@ -24,7 +24,7 @@ function isAllowedStoreKey(key) {
   return typeof key === "string" && STORE_KEYS.includes(key);
 }
 
-// STORE_KEYS のうち、ログインの情報（js/auth.js の AUTH_*_KEY）。ディスクに保存せず、main.js のメモリにだけ置く（レビューの B9）。
+// STORE_KEYS のうち、ログインの情報（js/shared/auth.js の AUTH_*_KEY）。ディスクに保存せず、main.js のメモリにだけ置く（レビューの B9）。
 // ログインの情報のキーを足すときは、ここにも足すこと（足し忘れると、その値がディスクに書かれる。test/ipc-guard.test.js が落ちる）。
 const SESSION_KEYS = Object.freeze([
   "auth_token",

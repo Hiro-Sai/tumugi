@@ -1,12 +1,12 @@
 // =========================================
 // test/notice-view.test.js
-// js/notice-view.js の単体テスト（実行：npm test）
+// js/chat/notice-view.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
 
-const { noticeText, noticeDateLabel } = require("../js/notice-view");
+const { noticeText, noticeDateLabel } = require("../js/chat/notice-view");
 
 test("noticeDateLabel: 月と日を取り出す（ゼロは付けない）", () => {
   assert.equal(noticeDateLabel("2026-11-13 09:05:00"), "11月13日");

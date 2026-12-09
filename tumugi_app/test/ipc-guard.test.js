@@ -5,11 +5,11 @@
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
-const fs     = require("fs");
 const path   = require("path");
 const { pathToFileURL } = require("url");
 
 const { STORE_KEYS, SESSION_KEYS, isAllowedStoreKey, isSessionKey, isTrustedSender } = require("../ipc-guard");
+const { readAppFile, listAppFiles } = require("../test-helpers/source-code");
 
 // main.js と同じく、アプリのフォルダ（このテストの1つ上）を使う。
 // このフォルダの名前に日本語が入っていても、正しく確かめられることも見る
@@ -39,7 +39,7 @@ test("isTrustedSender: アプリの外の画面や、HTML でないものから�
     "about:blank",
     "data:text/html,<p>x</p>",
     "devtools://devtools/bundled/inspector.html",
-    toUrl(appDir, "js", "auth.js"),
+    toUrl(appDir, "js", "shared", "auth.js"),
     toUrl(appDir, "..", "outside.html"),
     pathToFileURL(appDir).href,
     "",
@@ -94,20 +94,26 @@ test("isAllowedStoreKey: ほかのキーや、文字でないものは通さな�
   }
 });
 
-// 画面側（js/*.js）が保存の IPC に渡すキーと、STORE_KEYS がちょうど同じか。
+// 画面側（js/ の下の .js。下のフォルダまで）をつないだソース。
+// 下のフォルダを読めずに、見張らないまま通るのを防ぐため、読んだファイルの数も確かめる
+function readScreenSource() {
+  const files = listAppFiles("js");
+  assert.ok(files.length >= 17, `画面の JS が ${files.length} 個しか見つからない`);
+  return files.map(readAppFile).join("\n");
+}
+
+// 画面側が保存の IPC に渡すキーと、STORE_KEYS がちょうど同じか。
 // キーを足して STORE_KEYS を直し忘れる（画面が動かなくなる）のと、使わなくなったキーを残すのを防ぐ
 test("STORE_KEYS: 画面側が保存の IPC に渡すキーと、ちょうど同じ", () => {
-  const jsDir = path.join(appDir, "js");
-  const source = fs.readdirSync(jsDir)
-    .filter(name => name.endsWith(".js"))
-    .map(name => fs.readFileSync(path.join(jsDir, name), "utf8"))
-    .join("\n");
+  const source = readScreenSource();
 
   // 保存の IPC の呼び出しは、どれも1つ目にキーの定数（〜_KEY）を渡している
   const names = new Set();
   for (const m of source.matchAll(/electronAPI\.store(?:Get|Set|Delete)\(\s*([^\s,)]+)/g)) {
-    assert.match(m[1], /^[A-Z][A-Z0-9_]*_KEY$/, `キーは定数で渡す: ${m[1]}`);
-    names.add(m[1]);
+    // ほかのファイルの定数には、読み込んだ名前が前に付く（Auth.AUTH_TOKEN_KEY）
+    const name = m[1].replace(/^[A-Z][A-Za-z]*\./, "");
+    assert.match(name, /^[A-Z][A-Z0-9_]*_KEY$/, `キーは定数で渡す: ${m[1]}`);
+    names.add(name);
   }
   assert.ok(names.size > 0, "保存の IPC の呼び出しが見つからない");
 
@@ -152,14 +158,10 @@ test("isSessionKey: ログインの情報の5つだけで、どれも保存の I
   }
 });
 
-// 画面側（js/*.js）のログインの情報のキー（AUTH_*_KEY）と、SESSION_KEYS がちょうど同じか。
+// 画面側のログインの情報のキー（AUTH_*_KEY）と、SESSION_KEYS がちょうど同じか。
 // ログインの情報を足して SESSION_KEYS を直し忘れる（その値だけディスクに書いてしまう）のを防ぐ
 test("SESSION_KEYS: 画面側のログインの情報のキー（AUTH_*_KEY）と、ちょうど同じ", () => {
-  const jsDir = path.join(appDir, "js");
-  const source = fs.readdirSync(jsDir)
-    .filter(name => name.endsWith(".js"))
-    .map(name => fs.readFileSync(path.join(jsDir, name), "utf8"))
-    .join("\n");
+  const source = readScreenSource();
 
   const values = [...source.matchAll(/const\s+AUTH_[A-Z0-9_]*_KEY\s*=\s*"([^"]+)"/g)].map(m => m[1]);
   assert.ok(values.length > 0, "AUTH_*_KEY の定義が見つからない");
@@ -170,7 +172,7 @@ test("SESSION_KEYS: 画面側のログインの情報のキー（AUTH_*_KEY）�
 // main.js（IPC の登録のしかた）
 // -----------------------------------------
 test("main.js: IPC は handleIpc・onIpc でだけ登録する（送り主の確かめを付け忘れないように）", () => {
-  const source = fs.readFileSync(path.join(appDir, "main.js"), "utf8");
+  const source = readAppFile("main.js");
   const count = (re) => (source.match(re) || []).length;
   // ipcMain を直接呼ぶのは、handleIpc・onIpc の中の1回ずつだけ
   assert.equal(count(/ipcMain\.handle\(/g), 1);
@@ -179,7 +181,7 @@ test("main.js: IPC は handleIpc・onIpc でだけ登録する（送り主の確
 });
 
 test("main.js: 保存の IPC の3つの入口は、どれもストアより先に isSessionKey を見る（ログインの情報をディスクに書かないように）", () => {
-  const source = fs.readFileSync(path.join(appDir, "main.js"), "utf8");
+  const source = readAppFile("main.js");
   for (const channel of ["store:get", "store:set", "store:delete"]) {
     const start = source.indexOf(`handleIpc("${channel}"`);
     assert.ok(start >= 0, `${channel} の登録が見つからない`);

@@ -1,12 +1,12 @@
 // =========================================
 // test/password.test.js
-// js/password.js の単体テスト（実行：npm test）
+// js/shared/password.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
 
-const { validateNewPassword } = require("../js/password");
+const { validateNewPassword } = require("../js/shared/password");
 
 const CURRENT = "current-pass-1";
 

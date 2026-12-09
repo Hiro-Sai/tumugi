@@ -26,7 +26,7 @@ const storeTask = createTaskQueue();
 // =========================================
 const EXHIBIT_MODE = process.argv.includes("--exhibit");
 const EXHIBIT_KEEP_ALIVE = "60m";
-const CONSENT_MAP_KEY = "emotion_consent_map"; // js/script.js の CONSENT_MAP_KEY と同じ
+const CONSENT_MAP_KEY = "emotion_consent_map"; // js/chat/emotion-log.js の CONSENT_MAP_KEY と同じ
 
 // =========================================
 // CPU だけで確かめる起動オプション（npm start -- --cpu-only）
@@ -358,7 +358,7 @@ handleIpc("memory:unlock", async (event, employeeId, password) => {
 });
 
 // 戻り値：{ exists: この社員の記憶が保存されているか, memory: 記憶, lost: 前の記憶を読めなかったか }
-// lost のときは、画面（js/script.js）が、「はじめに」の画面で、もう一度聞く理由を本人に知らせる
+// lost のときは、画面（js/chat/welcome.js）が、「はじめに」の画面で、もう一度聞く理由を本人に知らせる
 handleIpc("memory:get", () => {
   if (EXHIBIT_MODE) {
     const memory = memorySession?.exhibitMemory;
@@ -657,7 +657,7 @@ handleIpc("net:serverRequest", (event, options) => requestServer(options));
 // サーバーに接続できないときは、消すだけになる（サーバーのトークンは、期限の24時間で切れる）。
 // トークンの値は、ログに出さない。
 // =========================================
-const LEFTOVER_TOKEN_KEY = "auth_token"; // 前の版の js/auth.js の AUTH_TOKEN_KEY と同じ
+const LEFTOVER_TOKEN_KEY = "auth_token"; // 前の版がトークンを書いたキー（今の js/shared/auth.js の AUTH_TOKEN_KEY と同じ名前）
 
 async function clearLeftoverAuth() {
   const leftoverToken = await storeTask(async () => {

@@ -1,12 +1,12 @@
 // =========================================
 // test/dashboard-view.test.js
-// js/dashboard-view.js の単体テスト（実行：npm test）
+// js/admin/dashboard-view.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
 
-const { barPercent, scoreText, rareEventText } = require("../js/dashboard-view");
+const { barPercent, scoreText, rareEventText } = require("../js/admin/dashboard-view");
 
 test("barPercent: 文字列の数も数として読む", () => {
   assert.equal(barPercent("38.2"), 38.2);

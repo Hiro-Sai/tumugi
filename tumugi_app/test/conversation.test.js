@@ -1,19 +1,19 @@
 // =========================================
 // test/conversation.test.js
-// js/conversation.js の単体テスト（実行：npm test）
+// js/chat/conversation.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
 
-const { withDynamicNote } = require("../js/prompt");
+const { withDynamicNote } = require("../js/chat/prompt");
 const {
   JUDGE_SPEAKER_PREFIX, JUDGE_WINDOW_ITEMS, FACTS_HEADING,
   SUMMARY_TRIGGER_MESSAGES, SUMMARY_TRIGGER_TOKENS, SUMMARY_KEEP_MESSAGES,
   createConversation, addGreeting, addExchange, factsNote,
   judgeMessages, judgePrefillMessages, replyMessages, replyPrefillMessages, plainMessages,
   messageCount, needsSummary, summaryTarget, rebuild, mergeRebuild,
-} = require("../js/conversation");
+} = require("../js/chat/conversation");
 
 const NOTE  = "\n【言い方の重複回避】\n直近のlineの終わり方は「…んだね」だった。";
 const NOTE2 = "\n【感情の流れ】\n最近は落ち込みが続いている。";

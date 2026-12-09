@@ -63,7 +63,7 @@
 /* 重ねる窓。立ち絵より必ず手前に出す */
 .over { position: fixed; inset: 0; z-index: 100; background: rgba(31,45,61,0.45); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .dialog { background: var(--surface); border-radius: 14px; width: 660px; max-width: 100%; max-height: 100%; overflow-y: auto; padding: 26px 32px; }
-/* 開いたときに、窓そのものにカーソルを置く（js/dialog-focus.js）。ボタンではないので、フォーカスの線は出さない（レビューの D9） */
+/* 開いたときに、窓そのものにカーソルを置く（js/chat/dialog-focus.js）。ボタンではないので、フォーカスの線は出さない（レビューの D9） */
 .dialog:focus { outline: none; }
 
 /* ---- ログインの画面（body.page-login の中だけ） ---- */
@@ -138,7 +138,7 @@ body.page-chat {
 /* 状態の表示 */
 .status { align-self: center; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 13em; margin: 12px 0 10px; padding: 3px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; font-size: 14px; line-height: 1.6; }
 .status::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
-/* 声の準備ができるまでだけ、状態の下に出す（script.js の setVoiceState）。状態と同じ行に足すと、欄の幅に入りきらず折れるため */
+/* 声の準備ができるまでだけ、状態の下に出す（js/chat/voice.js の setVoiceState）。状態と同じ行に足すと、欄の幅に入りきらず折れるため */
 .status-note { align-self: center; margin: -4px 0 10px; font-size: var(--fs-sub); color: var(--ink-sub); }
 
 .nav { display: flex; flex-direction: column; gap: 4px; }
@@ -187,7 +187,7 @@ body.page-chat {
 .starters button:disabled, .starters button:disabled:hover { color: var(--ink-sub); background: var(--ground); border-color: var(--line); cursor: default; }
 /* 入力欄が伸びても、送信ボタンは下の端にそろえる */
 .compose-row { display: flex; gap: 10px; align-items: flex-end; }
-/* 入力欄は複数行。高さは script.js が書いた量に合わせ、5行（行の高さ 1.8em × 5 ＋ 上下の余白 20px ＋ 枠 3px）までにする */
+/* 入力欄は複数行。高さは js/chat/input.js が書いた量に合わせ、5行（行の高さ 1.8em × 5 ＋ 上下の余白 20px ＋ 枠 3px）までにする */
 .compose-input { flex: 1; min-width: 0; min-height: 48px; max-height: calc(1.8em * 5 + 23px); padding: 10px 14px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--edge); border-radius: var(--radius); resize: none; overflow-y: auto; }
 .compose-input::placeholder { color: var(--ink-sub); }
 .compose-input:disabled { color: var(--ink-sub); background: var(--ground); border-color: var(--line); cursor: not-allowed; }
@@ -217,7 +217,7 @@ body {
   overflow: hidden;
 }
 
-/* 窓を閉じるとき、script.js が style.animation で "fadeIn ... reverse" を使う */
+/* 窓を閉じるとき、js/chat/welcome.js が style.animation で "fadeIn ... reverse" を使う */
 @keyframes fadeIn {
   from { opacity: 0; }
   to   { opacity: 1; }
@@ -262,7 +262,7 @@ body {
 .page-chat .setup-lost { margin-bottom: 12px; padding: 2px 0 2px 14px; border-left: 4px solid var(--blue); }
 .page-chat .setup-lost[hidden] { display: none; }
 
-/* 記憶（行は script.js が作る） */
+/* 記憶（行は js/chat/memory-dialog.js が作る） */
 .page-chat .memory-list { max-height: 45vh; margin-top: 8px; overflow-y: auto; }
 /* 30項目いっぱいのときの知らせ（一覧の下） */
 .page-chat .memory-full { margin-top: 8px; }
@@ -272,7 +272,7 @@ body {
 .page-chat .memory-key { font-size: 14px; color: var(--ink-sub); overflow-wrap: anywhere; }
 .page-chat .memory-value-input { min-width: 0; min-height: 40px; padding: 6px 12px; background: var(--surface); border: 1.5px solid var(--edge); border-radius: var(--radius); }
 .page-chat .memory-save-btn { min-width: 8.5em; }
-/* 「すべて削除」の確認（confirm() の代わりに、画面の中で聞く。出し入れは script.js が style.display で行う） */
+/* 「すべて削除」の確認（confirm() の代わりに、画面の中で聞く。出し入れは js/chat/memory-dialog.js が style.display で行う） */
 .page-chat .memory-reset-confirm { align-items: center; flex-wrap: wrap; gap: 8px 10px; }
 .page-chat .memory-reset-question { font-weight: 700; color: var(--alert); }
 
@@ -281,7 +281,7 @@ body {
 .page-chat .state { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 18px; border: 1px solid var(--line); border-radius: var(--radius); }
 .page-chat .state b { display: block; }
 .page-chat .state .btn { flex: none; }
-/* パスワード変更の結果（script.js が ok・ng を付ける） */
+/* パスワード変更の結果（js/chat/settings-dialog.js が ok・ng を付ける） */
 .page-chat .model-check-result { min-height: 1.6em; font-size: 14px; line-height: 1.6; color: var(--ink-sub); }
 .page-chat .model-check-result.ok { color: var(--ok); }
 .page-chat .model-check-result.ng { color: var(--alert); }

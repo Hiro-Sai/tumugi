@@ -1,29 +1,23 @@
 // =========================================
 // test/dialog-focus.test.js
-// 重ねる窓のキーボード操作（js/dialog-focus.js）と、画面の読み上げの印のテスト（実行：npm test。レビューの D9）
+// 重ねる窓のキーボード操作（js/chat/dialog-focus.js）と、画面の読み上げの印のテスト（実行：npm test。レビューの D9）
 // 窓の動き（カーソルを移す・inert・Esc で閉じる）は Electron の画面の中でしか動かないため、
 //   - 画面に触らない2つの関数（Tab で回る順番・Esc の見分け）は、関数を呼んで確かめる
-//   - index.html・login.html・script.js は、ソースの文字で見る（窓の印・入力欄の名前・開け閉めが部品を通ること）
+//   - index.html・login.html・js/chat/ のファイルは、ソースの文字で見る（窓の印・入力欄の名前・開け閉めが部品を通ること・キーの受け取りの登録）
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
-const fs     = require("fs");
-const path   = require("path");
 
-const { nextFocusIndex, isCloseKey } = require("../js/dialog-focus");
+const { nextFocusIndex, isCloseKey } = require("../js/chat/dialog-focus");
+const { readAppFile, listAppFiles, findFunction } = require("../test-helpers/source-code");
 
-const appDir    = path.join(__dirname, "..");
-const read      = (name) => fs.readFileSync(path.join(appDir, name), "utf8");
-const indexHtml = read("index.html");
-const loginHtml = read("login.html");
-const script    = read("js/script.js");
+const indexHtml = readAppFile("index.html");
+const loginHtml = readAppFile("login.html");
 
-// トップレベルの関数の中身（function name( から、行の頭の } まで）
-function topLevelFunction(name) {
-  const start = script.search(new RegExp(`^(?:async )?function ${name}\\(`, "m"));
-  assert.ok(start >= 0, `${name} が見つからない`);
-  return script.slice(start, script.indexOf("\n}", start) + 2);
+// 会話の画面の JS（js/chat/ の下のフォルダまで）を、[道, 中身] の組で返す
+function chatSources() {
+  return listAppFiles("js/chat").map((file) => [file, readAppFile(file)]);
 }
 
 // index.html の窓（.over のすぐ内側の role="dialog"）を、外側の id と、窓の属性の組で取り出す
@@ -86,24 +80,31 @@ test("index.html・login.html: 入力欄には、どれも名前（label か ari
   }
 });
 
-test("script.js: 5つの窓の開け閉めは部品を通り、Esc で閉じるのは記憶・設定・クレジットの3つだけ", () => {
-  const closeOnEscape = { openMemoryModal: "closeMemoryModal", openPromptModal: "closePromptModal", openCreditModal: "closeCreditModal" };
+test("会話の画面：5つの窓の開け閉めは部品を通り、Esc で閉じるのは記憶・設定・クレジットの3つだけ", () => {
+  const closeOnEscape = { openMemoryModal: "closeMemoryModal", openSettingsModal: "closeSettingsModal", openCreditModal: "closeCreditModal" };
   for (const [open, close] of Object.entries(closeOnEscape)) {
-    assert.match(topLevelFunction(open), new RegExp(`TumugiDialogFocus\\.opened\\(modal, \\{ onEscape: ${close} \\}\\)`));
-    assert.match(topLevelFunction(close), /TumugiDialogFocus\.closing\(modal, focusTextInputWhenReady\)/);
+    assert.match(findFunction(open).source, new RegExp(`\\bDialogFocus\\.opened\\(modal, \\{ onEscape: ${close} \\}\\)`));
+    assert.match(findFunction(close).source, /\bDialogFocus\.closing\(modal, Input\.focusTextInputWhenReady\)/);
   }
   // 同意と「はじめに」は、ボタンで選ぶまで閉じない（Esc を渡さない）
   for (const [show, hide] of [["showNoticeModal", "hideNoticeModal"], ["showSetupModal", "hideSetupModal"]]) {
-    assert.match(topLevelFunction(show), /TumugiDialogFocus\.opened\(modal\)/);
-    assert.doesNotMatch(topLevelFunction(show), /onEscape/);
-    assert.match(topLevelFunction(hide), /TumugiDialogFocus\.closing\(modal, focusTextInputWhenReady\)/);
+    assert.match(findFunction(show).source, /\bDialogFocus\.opened\(modal\)/);
+    assert.doesNotMatch(findFunction(show).source, /onEscape/);
+    assert.match(findFunction(hide).source, /\bDialogFocus\.closing\(modal, Input\.focusTextInputWhenReady\)/);
   }
-  assert.equal((script.match(/onEscape:/g) || []).length, 3);
+  const onEscapeCount = chatSources().reduce((sum, [, source]) => sum + (source.match(/onEscape:/g) || []).length, 0);
+  assert.equal(onEscapeCount, 3);
 });
 
-test("index.html: dialog-focus.js を script.js より先に読み込む", () => {
-  const part = indexHtml.indexOf('<script src="js/dialog-focus.js"></script>');
-  const main = indexHtml.indexOf('<script src="js/script.js"></script>');
-  assert.ok(part >= 0, "dialog-focus.js を読み込んでいない");
-  assert.ok(main > part, "dialog-focus.js が script.js より後ろにある");
+test("会話の画面：DialogFocus を使うファイルは dialog-focus.js を import で読み込み、窓のキーの受け取りは document に1回だけ登録する", () => {
+  const sources = chatSources();
+  const users = sources.filter(([, source]) => /\bDialogFocus\./.test(source));
+  assert.ok(users.length >= 1, "DialogFocus を使うファイルが見つからない");
+  for (const [name, source] of users) {
+    assert.match(source, /^import \* as DialogFocus from "(?:\.\/|(?:\.\.\/)+)dialog-focus\.js";$/m, `${name} が dialog-focus.js を読み込んでいない`);
+  }
+  // dialog-focus.js は自分では登録しない。この登録がないと、窓の Tab と Esc だけが黙って効かなくなる
+  const registered = sources.flatMap(([name, source]) =>
+    (source.match(/^document\.addEventListener\("keydown", DialogFocus\.onKeydown\);$/gm) || []).map(() => name));
+  assert.equal(registered.length, 1, `窓のキーの受け取りの登録が ${registered.length} 個（${registered.join("・")}）`);
 });

@@ -11,6 +11,8 @@ const assert = require("node:assert/strict");
 const fs     = require("fs");
 const path   = require("path");
 
+const { readAppFile, listAppFiles } = require("../test-helpers/source-code");
+
 const appDir = path.join(__dirname, "..");
 
 // console に渡さない名前
@@ -20,12 +22,13 @@ const SENSITIVE_NAMES = [
   "safety", "record", "score",
   // 発言・返事・会話の履歴
   "userText", "text", "reply", "content", "line", "share", "question", "messages", "history",
-  // つむぎの記憶
-  "memory", "userMemory", "facts",
+  "summaryTarget", "conversation", "response", "receivedText", "pendingGreetingText", "audioQuery",
+  // つむぎの記憶（value は、記憶の項目の中身。js/chat/memory.js の memoryToText）
+  "memory", "userMemory", "facts", "currentMemory", "value",
   // サーバーの返事（中身をまるごと出さない）
   "data",
   // パスワードとトークン
-  "password", "newPassword", "currentPassword", "token",
+  "password", "newPassword", "currentPassword", "confirmPassword", "token",
 ];
 
 // 引用符の文字列（'…' か "…"）を飛ばし、閉じた引用符の次の位置を返す
@@ -107,14 +110,18 @@ test("console の引数の読み方：文字列の中は見ず、テンプレー
 });
 
 test("アプリの JS の console に、気持ち・発言・記憶・パスワード・トークンを入れる名前を渡さない", () => {
+  // 画面の JS は、下のフォルダまで読む。読めずに見張らないまま通るのを防ぐため、数も確かめる
+  const screenFiles = listAppFiles("js");
+  assert.ok(screenFiles.length >= 17, `画面の JS が ${screenFiles.length} 個しか見つからない`);
   const files = [
+    // main 側は、直下の .js だけ（下のフォルダには node_modules があるため、下までは読まない）
     ...fs.readdirSync(appDir).filter(name => name.endsWith(".js")),
-    ...fs.readdirSync(path.join(appDir, "js")).filter(name => name.endsWith(".js")).map(name => `js/${name}`),
+    ...screenFiles,
   ];
 
   let count = 0;
   for (const file of files) {
-    const source = fs.readFileSync(path.join(appDir, file), "utf8");
+    const source = readAppFile(file);
     for (const names of consoleArgNames(source)) {
       count++;
       const found = names.filter(name => SENSITIVE_NAMES.includes(name));

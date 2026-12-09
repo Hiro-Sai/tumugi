@@ -71,7 +71,7 @@ function reencryptMemory(oldKey, record, newKey, newSaltValue) {
 //   stored … この社員の記憶として、ストアに何か入っていたか
 //   record … OS の暗号（safeStorage）を外したレコード。外せなかったときは undefined
 // 戻り値：{ exists: 記憶があるか, memory: 記憶, lost: 前の記憶を読めなかったか, discard: 保存してある分を消すか }
-// lost のときは、「はじめに」の画面で、もう一度聞く理由を本人に知らせる（js/script.js）。
+// lost のときは、「はじめに」の画面で、もう一度聞く理由を本人に知らせる（js/chat/welcome.js）。
 //   - 何も入っていない        → 記憶なし。知らせない
 //   - OS の暗号を外せない      → 知らせるが、消さない（次に記憶を保存するときに上書きされる）
 //   - 鍵が合わない・壊れている → 消して、知らせる（パスワードがリセットされた・ほかの PC で変えた・ファイルが壊れた）。

@@ -7,7 +7,7 @@
 // 時間切れ（レビューの E2）：
 //   - 画面が待つ呼び出し（安全の判定・起動のときの確かめ・声の作成）は、待つ長さ（timeoutMs）を付けて頼む。
 //     その長さのうちに答えを読み終えられないときは、{ ok: false, reason: "timeout" } を返す。
-//     長さは画面の側で決める（Ollama は js/ollama.js の TIMEOUTS、VOICEVOX は js/script.js）。
+//     長さは画面の側で決める（Ollama は js/shared/ollama.js の TIMEOUTS、VOICEVOX は js/chat/voice.js と js/chat/connections.js）。
 //     返事（少しずつ受け取る）の時間切れは、ollama-relay.js の fetchOllamaStream で見る。
 //   - 長さを付けない呼び出し（裏の整え・記憶の抽出・要約と、API サーバー）は、今までどおり Node の fetch の既定に任せる
 //     （中身の undici は、答えの頭も、続きも、5分届かないと失敗する。そのときは connection_refused などになる）。

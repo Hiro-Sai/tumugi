@@ -1,6 +1,6 @@
 // =========================================
 // test/employee-rules.test.js
-// js/employee-rules.js の単体テスト（実行：npm test）
+// js/admin/employee-rules.js の単体テスト（実行：npm test）
 // 社員の管理画面の、入力の確かめ・一覧の並べ方と検索・操作できるかの判定
 // =========================================
 
@@ -14,7 +14,7 @@ const {
   countActiveAdmins,
   allowedActions,
   canConfirmDelete,
-} = require("../js/employee-rules");
+} = require("../js/admin/employee-rules");
 
 const MSG_CODE       = "社員IDは英数字・-・_ の1〜20文字にしてください";
 const MSG_RESERVED_CODE = "社員ID「CLI」は、管理者を作る道具の記録に使うため、登録できません";

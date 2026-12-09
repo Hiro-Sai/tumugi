@@ -1,6 +1,6 @@
 // =========================================
 // test/memory-rules.test.js
-// js/memory-rules.js の単体テスト（実行：npm test）
+// js/chat/memory-rules.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
@@ -8,7 +8,7 @@ const assert = require("node:assert/strict");
 
 const {
   MAX_ITEMS, MAX_VALUE_CHARS, MAX_KEY_CHARS, normalizeValue, mergeExtracted, cleanLoaded, isFull,
-} = require("../js/memory-rules");
+} = require("../js/chat/memory-rules");
 
 // 項目を n 個持つ記憶（k1, k2, …）
 function memoryOf(n) {

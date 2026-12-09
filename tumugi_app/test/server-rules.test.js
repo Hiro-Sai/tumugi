@@ -1,8 +1,8 @@
 // =========================================
 // test/server-rules.test.js
 // サーバー（PHP）とアプリ（JS・画面の文）の2か所にある決まりが、同じかを確かめる（実行：npm test。レビューの C6）。
-//   - 社員の決まり：tumugi_server/includes/employee_admin.php と js/employee-rules.js
-//   - パスワードの決まり：tumugi_server/api/change_password.php と js/password.js
+//   - 社員の決まり：tumugi_server/includes/employee_admin.php と js/admin/employee-rules.js
+//   - パスワードの決まり：tumugi_server/api/change_password.php と js/shared/password.js
 //   - 同意画面の数：tumugi_server/includes/aggregate_rules.php と index.html
 // PHP は動かさず、ファイルを文字として読んで、define('名前', 値) から値を取り出す。
 // 値だけでなく、エラーの文も確かめる（値を変えて、文の中の数を直し忘れたときに落ちるように）。
@@ -14,8 +14,8 @@ const assert = require("node:assert/strict");
 const fs     = require("fs");
 const path   = require("path");
 
-const { CODE_PATTERN, TEXT_MAX_CHARS, validateEmployeeForm } = require("../js/employee-rules");
-const { MIN_CHARS, MAX_BYTES, validateNewPassword } = require("../js/password");
+const { CODE_PATTERN, TEXT_MAX_CHARS, validateEmployeeForm } = require("../js/admin/employee-rules");
+const { MIN_CHARS, MAX_BYTES, validateNewPassword } = require("../js/shared/password");
 
 const APP_DIR    = path.join(__dirname, "..");
 const SERVER_DIR = path.join(APP_DIR, "..", "tumugi_server");

@@ -1,7 +1,7 @@
 // =========================================
 // test/crisis-support.test.js
 // 危機の案内（相談先）のテスト（実行：npm test。レビューの D2）
-// 案内の文（js/script.js の CRISIS_SUPPORT_LINES）は Electron の画面の中でしか動かないため、ソースの文字で、次のことを見る：
+// 案内の文（CRISIS_SUPPORT_LINES）は Electron の画面の中でしか動かないため、js/ の下のソースの文字で、次のことを見る：
 //   - 電話の窓口2つ（よりそいホットライン・#いのちSOS）の番号と、チャットの窓口（あなたのいばしょ）が入っている
 //   - 3つの文を、すべて画面に出して読む（showCrisisSupportMessages が3つとも渡す）
 // 番号は命に関わるので、うっかり消したり、打ちまちがえたりしたときに、落ちるようにする。
@@ -10,24 +10,18 @@
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
-const fs     = require("fs");
-const path   = require("path");
 const vm     = require("vm");
 
-const script = fs.readFileSync(path.join(__dirname, "..", "js/script.js"), "utf8");
+const { readAppFile, listAppFiles, findFunction } = require("../test-helpers/source-code");
 
-// CRISIS_SUPPORT_LINES の中身（Object.freeze([...]) の配列）を取り出して、文の配列にする
+// CRISIS_SUPPORT_LINES の中身（Object.freeze([...]) の配列）を取り出して、文の配列にする。
+// js/ の下の全部のファイルから探し、定義がちょうど1つでなければ落ちる
 function crisisSupportLines() {
-  const m = script.match(/const CRISIS_SUPPORT_LINES = Object\.freeze\((\[[\s\S]*?\])\);/);
-  assert.ok(m, "CRISIS_SUPPORT_LINES が見つからない");
-  return Array.from(vm.runInNewContext(m[1]));
-}
-
-// トップレベルの関数の中身（function name( から、行の頭の } まで）
-function topLevelFunction(name) {
-  const start = script.search(new RegExp(`^(?:async )?function ${name}\\(`, "m"));
-  assert.ok(start >= 0, `${name} が見つからない`);
-  return script.slice(start, script.indexOf("\n}", start) + 2);
+  const found = listAppFiles("js")
+    .map((file) => readAppFile(file).match(/const CRISIS_SUPPORT_LINES = Object\.freeze\((\[[\s\S]*?\])\);/))
+    .filter(Boolean);
+  assert.equal(found.length, 1, `CRISIS_SUPPORT_LINES の定義が ${found.length} 個見つかった`);
+  return Array.from(vm.runInNewContext(found[0][1]));
 }
 
 test("危機の案内：電話2つの番号と、チャットの窓口が入っている", () => {
@@ -40,8 +34,8 @@ test("危機の案内：電話2つの番号と、チャットの窓口が入っ�
 });
 
 test("危機の案内：3つの文を、すべて画面に出して読み、会話の履歴にも残す", () => {
-  const body = topLevelFunction("showCrisisSupportMessages");
-  assert.match(body, /showTwoPartResponse\(CRISIS_SUPPORT_LINES\[0\], CRISIS_SUPPORT_LINES\[1\], CRISIS_SUPPORT_LINES\[2\]\)/);
+  const body = findFunction("showCrisisSupportMessages").source;
+  assert.match(body, /showAndSpeakReply\(CRISIS_SUPPORT_LINES\[0\], CRISIS_SUPPORT_LINES\[1\], CRISIS_SUPPORT_LINES\[2\]\)/);
   // 次の判定と返事が、案内したことを知ったうえで動けるように、3つをつないで履歴に足す
-  assert.match(body, /TumugiConversation\.addExchange\(conv, userText, CRISIS_SUPPORT_LINES\.join\(/);
+  assert.match(body, /\bConversation\.addExchange\(conversation, userText, CRISIS_SUPPORT_LINES\.join\(/);
 });

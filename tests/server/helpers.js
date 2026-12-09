@@ -19,6 +19,13 @@ const REPO_ROOT = path.resolve(__dirname, "../..");
 
 const ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
+// テストから API へ送る fetch は、すべてこれを通す。Connection: close を付けて、接続を使い回さない。
+// fixture() の spawnSync のあいだは Node の処理が止まるので、使われていない接続を Node が捨てられない。
+// そのあいだにサーバー（Apache）が5秒で閉じた接続を使い回すと、問い合わせが届かずに fetch が失敗するため
+function fetchOnNewConnection(url, { headers = {}, ...init } = {}) {
+  return fetch(url, { ...init, headers: { ...headers, Connection: "close" } });
+}
+
 // API を呼ぶ。→ { status, json }（JSON でない本文は json: null）
 // body はオブジェクトなら JSON にして送る。文字列ならそのまま送る。
 // Content-Type は、アプリ（main.js の net:serverRequest）と同じく、本文がなくても、いつも application/json を付ける
@@ -32,7 +39,7 @@ async function api(method, apiPath, { body, token } = {}) {
   if (body !== undefined) {
     init.body = typeof body === "string" ? body : JSON.stringify(body);
   }
-  const res = await fetch(BASE_URL + apiPath, init);
+  const res = await fetchOnNewConnection(BASE_URL + apiPath, init);
   const text = await res.text();
   let json = null;
   try {
@@ -89,7 +96,7 @@ function randomValue(length = 16) {
 // テスト用の環境が立っているか確かめる（応答があればよい。中身は見ない）
 async function ensureEnvironment() {
   try {
-    await fetch(`${BASE_URL}/login.php`, { method: "POST" });
+    await fetchOnNewConnection(`${BASE_URL}/login.php`, { method: "POST" });
   } catch {
     throw new Error(
       "テスト用の環境が立っていません。docker compose -f compose.test.yaml up -d --build --wait"
@@ -141,6 +148,7 @@ function seedEmployees(
 
 module.exports = {
   BASE_URL,
+  fetchOnNewConnection,
   api,
   fixture,
   resetDb,

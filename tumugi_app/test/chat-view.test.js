@@ -1,6 +1,6 @@
 // =========================================
 // test/chat-view.test.js
-// js/chat-view.js の単体テスト（実行：npm test）
+// js/chat/chat-view.js の単体テスト（実行：npm test）
 // 日付は、その PC の時刻（ローカル）で作る
 // =========================================
 
@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
 const {
   formatTime, formatHeaderDate, dayKey, dayLabel, needsDaySeparator, statusText, STARTERS,
   MAX_INPUT_CHARS, inputLength, isInputTooLong, inputCountText,
-} = require("../js/chat-view");
+} = require("../js/chat/chat-view");
 
 // new Date(年, 月, 日, 時, 分)。月は 1 から数える
 const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min);

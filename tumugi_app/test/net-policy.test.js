@@ -214,7 +214,7 @@ test("isAllowedNavigation: それ以外は許可しない", () => {
     toUrl(os.tmpdir(), "other.html"),
     pathToFileURL(appDir).href + "/../x.html",
     pathToFileURL(appDir).href,
-    toUrl(appDir, "js", "script.js"),
+    toUrl(appDir, "js", "chat", "page.js"),
     "https://example.com/",
     "javascript:alert(1)",
     "not a url",

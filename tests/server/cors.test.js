@@ -5,14 +5,23 @@
 //   ブラウザは、text/plain・フォームの形・Content-Type なしなら、サーバーの許しがなくても、ほかのページから POST を送れるため
 const { test, before, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const { BASE_URL, api, fixture, resetDb, randomValue, ensureEnvironment } = require("./helpers");
+const {
+  BASE_URL,
+  fetchOnNewConnection,
+  api,
+  fixture,
+  resetDb,
+  randomValue,
+  ensureEnvironment,
+} = require("./helpers");
 
 before(ensureEnvironment);
 beforeEach(resetDb);
 
 // helpers の api と違い、Content-Type などのヘッダーを、指定したとおりに送る
+// （接続を使い回さないための Connection: close だけは、helpers の fetchOnNewConnection が足す）
 async function raw(method, apiPath, { headers = {}, body } = {}) {
-  const res = await fetch(BASE_URL + apiPath, { method, headers, body });
+  const res = await fetchOnNewConnection(BASE_URL + apiPath, { method, headers, body });
   return { status: res.status, headers: res.headers, text: await res.text() };
 }
 

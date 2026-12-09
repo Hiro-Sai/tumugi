@@ -1,6 +1,6 @@
 // =========================================
 // test/prompt.test.js
-// js/prompt.js の単体テスト（実行：npm test）
+// js/chat/prompt.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
@@ -10,7 +10,7 @@ const {
   NOTE_SEPARATOR, MEMORY_EXTRACT_EVERY,
   withDynamicNote, stripPlaceholders, buildReplySystemPrompt, buildMemoryPrompt, buildGreeting,
   extractLineEnding, buildDynamicNote,
-} = require("../js/prompt");
+} = require("../js/chat/prompt");
 
 // -----------------------------------------
 // withDynamicNote

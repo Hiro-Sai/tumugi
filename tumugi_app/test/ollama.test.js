@@ -1,12 +1,12 @@
 // =========================================
 // test/ollama.test.js
-// js/ollama.js の単体テスト（実行：npm test）
+// js/shared/ollama.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
 
-const ollama = require("../js/ollama");
+const ollama = require("../js/shared/ollama");
 const {
   DEFAULT_MODEL, NUM_CTX, TIMEOUTS, buildPrefillRequest, readTimings, hasModel, isModelMissing,
 } = ollama;

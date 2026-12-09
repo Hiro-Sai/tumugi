@@ -18,7 +18,7 @@
 
       <div class="figure"><img id="avatar" src="images/normal_open.png" alt="つむぎ"></div>
       <p id="statusText" class="status" role="status">話を聞いています</p>
-      <!-- 声（VOICEVOX）の準備ができるまでだけ出す（script.js の setVoiceState） -->
+      <!-- 声（VOICEVOX）の準備ができるまでだけ出す（js/chat/voice.js の setVoiceState） -->
       <p id="voiceStatusNote" class="status-note" hidden>声は準備中です</p>
 
       <nav class="nav" aria-label="メニュー">
@@ -30,7 +30,7 @@
 
         <!-- 設定ボタン（感情記録の送信の確認・変更と、パスワードの変更。プロンプト・モデル編集UIは
              企業向け展開に伴い一般社員向けUIから廃止済み。仕組み自体は
-             script.js内に残しており、配布前に運用者が設定する想定） -->
+             js/chat/prompt.js（返事の指示）と js/shared/ollama.js（モデル）に残しており、配布前に運用者が設定する想定） -->
         <button id="privacyBtn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
           <span>設定</span><small>感情記録の送信・パスワード</small>
@@ -61,7 +61,7 @@
         </div>
       </header>
 
-      <!-- 本人あての知らせ（登録内容の変更）。未確認のものがあるときだけ、script.js が出す。展示モードでは出さない -->
+      <!-- 本人あての知らせ（登録内容の変更）。未確認のものがあるときだけ、js/chat/notices.js が出す。展示モードでは出さない -->
       <section id="noticePanel" class="notice-panel" aria-labelledby="noticePanelTitle" hidden>
         <h3 id="noticePanelTitle">お知らせ</h3>
         <p class="hint">登録内容が変更されました。心当たりがない場合は、管理者に確認してください。</p>
@@ -76,7 +76,7 @@
 
       <!-- テキスト入力（企業向け展開に伴い、音声入力は廃止しテキストのみに一本化） -->
       <div class="compose">
-        <!-- ログインの期限が切れたときの知らせ。回が終わってから script.js が出し、そのあいだは話題の例・入力欄・送信を隠す。
+        <!-- ログインの期限が切れたときの知らせ。回が終わってから js/chat/session-expiry.js が出し、そのあいだは話題の例・入力欄・送信を隠す。
              ログイン画面へは、このボタンを押したときだけ移る（危機の案内などが、勝手に消えないように） -->
         <div id="sessionExpired" class="session-expired" role="alert" hidden>
           <p>ログインの期限が切れました。続けるには、もう一度ログインしてください。</p>
@@ -87,7 +87,7 @@
           <span class="starters-label">話題の例：</span>
           <!-- 話題の例のボタンは、JS が作る -->
         </div>
-        <!-- 入力欄は複数行（Enter で送信、Shift+Enter で改行）。高さは書いた量に合わせて5行まで伸びる（script.js の fitTextInputHeight） -->
+        <!-- 入力欄は複数行（Enter で送信、Shift+Enter で改行）。高さは書いた量に合わせて5行まで伸びる（js/chat/input.js の fitTextInputHeight） -->
         <div class="compose-row">
           <textarea
             id="textInput"
@@ -100,15 +100,15 @@
           ></textarea>
           <button id="sendBtn" class="btn" type="button">送信</button>
         </div>
-        <!-- 文字数は、残りが200文字を切ってから出す。1000文字を超えたら、減らす数を出して送信を止める（script.js の updateInputLimit） -->
+        <!-- 文字数は、残りが200文字を切ってから出す。1000文字を超えたら、減らす数を出して送信を止める（js/chat/input.js の updateInputLimit） -->
         <p class="hint compose-foot"><span>Enter で送信、Shift+Enter で改行</span><span id="inputCount" class="input-count" aria-live="polite"></span></p>
       </div>
     </main>
 
   </div>
 
-  <!-- 重ねる窓。外側の要素（.over）は、script.js が style.display で出し入れする。
-       キーボード操作（開いたら窓に移る・Tab は窓の中だけ・Esc・閉じたら元の所に戻る）は js/dialog-focus.js。
+  <!-- 重ねる窓。外側の要素（.over）は、窓ごとのファイル（js/chat/ の credit-dialog.js・memory-dialog.js・settings-dialog.js・welcome.js）が style.display で出し入れする。
+       キーボード操作（開いたら窓に移る・Tab は窓の中だけ・Esc・閉じたら元の所に戻る）は js/chat/dialog-focus.js。
        窓そのものにカーソルを置くので、role="dialog" の要素には tabindex="-1" を付ける（レビューの D9） -->
 
   <!-- 記憶管理モーダル -->
@@ -122,7 +122,7 @@
       <div id="memoryList" class="memory-list">
         <!-- JS で生成 -->
       </div>
-      <!-- 30項目いっぱいのときだけ出す（script.js の renderMemoryList。上限は js/memory-rules.js の MAX_ITEMS） -->
+      <!-- 30項目いっぱいのときだけ出す（js/chat/memory-dialog.js の renderMemoryList。上限は js/chat/memory-rules.js の MAX_ITEMS） -->
       <p id="memoryFullNote" class="hint memory-full" hidden>記憶は30項目までです。いっぱいのあいだは、新しいことを覚えません。いらない項目を削除すると、また覚えます。</p>
       <div class="row-actions">
         <button id="memoryResetBtn" class="btn danger small" type="button">すべて削除</button>
@@ -156,7 +156,7 @@
         </div>
       </section>
 
-      <!-- パスワードの変更（展示モードでは script.js が欄ごと隠す） -->
+      <!-- パスワードの変更（展示モードでは js/chat/settings-dialog.js が欄ごと隠す） -->
       <section id="passwordSettingBlock">
         <h3>パスワードの変更</h3>
         <div class="stack">
@@ -179,7 +179,7 @@
         </div>
       </section>
 
-      <!-- 登録内容の変更の履歴（展示モードでは script.js が欄ごと隠す） -->
+      <!-- 登録内容の変更の履歴（展示モードでは js/chat/settings-dialog.js が欄ごと隠す） -->
       <div id="noticeHistoryBlock">
         <h3>登録内容の変更の履歴</h3>
         <p class="hint">直近90日分を表示します。</p>
@@ -264,11 +264,11 @@
   <div id="setupModal" class="over" style="display:none;">
     <div class="dialog dialog-narrow" role="dialog" aria-modal="true" aria-labelledby="setupTitle" tabindex="-1">
       <h2 id="setupTitle">はじめに</h2>
-      <!-- 前の記憶を読めなかったときだけ出す（script.js の showSetupModal）。
+      <!-- 前の記憶を読めなかったときだけ出す（js/chat/welcome.js の showSetupModal）。
            p ではなく div にしているのは、隠しているときに、下の段落の間隔（.dialog p + p）を変えないため -->
       <div id="setupLost" class="setup-lost" hidden>前の記憶を読めなかったので、もう一度教えてください。パスワードが変わると（管理者が仮のパスワードを発行したときや、ほかの PC で変えたとき）、それまでの記憶は読めなくなります。</div>
       <p>入力した内容は、つむぎとの会話に使われます。このPC内にのみ保存され、会社には送信されません。入力は任意です。</p>
-      <!-- どの欄も、記憶の1項目の上限（100文字。js/memory-rules.js の MAX_VALUE_CHARS）まで -->
+      <!-- どの欄も、記憶の1項目の上限（100文字。js/chat/memory-rules.js の MAX_VALUE_CHARS）まで -->
       <div class="stack setup-fields">
         <div class="field">
           <label for="setupName">呼び名</label>
@@ -294,21 +294,6 @@
     </div>
   </div>
 
-  <!-- utils.js → auth.js → safety.js → prompt.js → ollama.js → conversation.js → password.js → lipsync.js → chat-view.js
-       → notice-view.js → memory-rules.js → dialog-focus.js → script.js の順で読み込む
-       （conversation.js は読み込み時に TumugiPrompt を使うので、prompt.js より後に置く。script.js は最後） -->
-  <script src="js/utils.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/safety.js"></script>
-  <script src="js/prompt.js"></script>
-  <script src="js/ollama.js"></script>
-  <script src="js/conversation.js"></script>
-  <script src="js/password.js"></script>
-  <script src="js/lipsync.js"></script>
-  <script src="js/chat-view.js"></script>
-  <script src="js/notice-view.js"></script>
-  <script src="js/memory-rules.js"></script>
-  <script src="js/dialog-focus.js"></script>
-  <script src="js/script.js"></script>
+  <script type="module" src="js/chat/page.js"></script>
 </body>
 </html>
