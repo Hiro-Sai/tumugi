@@ -1,6 +1,8 @@
 // =========================================
 // test/memory-rules.test.js
 // js/chat/memory-rules.js の単体テスト（実行：npm test）
+//   - 記憶の上限（項目の数・値の長さ・名前の長さ）と、値の形のそろえ方を確かめる
+//   - 抽出した項目は上限を守って足すが、保存してあった記憶は数と長さを切らない（本人の記憶を黙って消さないため）
 // =========================================
 
 const test   = require("node:test");
@@ -10,10 +12,10 @@ const {
   MAX_ITEMS, MAX_VALUE_CHARS, MAX_KEY_CHARS, normalizeValue, mergeExtracted, cleanLoaded, isFull,
 } = require("../js/chat/memory-rules");
 
-// 項目を n 個持つ記憶（k1, k2, …）
-function memoryOf(n) {
+// 項目を count 個持つ記憶（k1, k2, …）を返す
+function memoryOf(count) {
   const memory = {};
-  for (let i = 1; i <= n; i += 1) memory[`k${i}`] = `値${i}`;
+  for (let i = 1; i <= count; i += 1) memory[`k${i}`] = `値${i}`;
   return memory;
 }
 
@@ -73,11 +75,11 @@ test("mergeExtracted：30項目いっぱいのときは、新しい項目を足�
   assert.equal(full.skipped, 1);
 
   // 残りが1項目のときは、先に出てきた1つだけを足す
-  const almost = mergeExtracted(memoryOf(29), { "一つ目": "a", "二つ目": "b" });
-  assert.equal(Object.keys(almost.memory).length, 30);
-  assert.equal(almost.memory["一つ目"], "a");
-  assert.equal(almost.memory["二つ目"], undefined);
-  assert.equal(almost.skipped, 1);
+  const almostFull = mergeExtracted(memoryOf(29), { "一つ目": "a", "二つ目": "b" });
+  assert.equal(Object.keys(almostFull.memory).length, 30);
+  assert.equal(almostFull.memory["一つ目"], "a");
+  assert.equal(almostFull.memory["二つ目"], undefined);
+  assert.equal(almostFull.skipped, 1);
 });
 
 test("mergeExtracted：抽出の結果が使えない形（null・配列・文字）なら、何も変えない", () => {

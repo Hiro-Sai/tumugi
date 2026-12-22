@@ -1,6 +1,9 @@
 // =========================================
 // test/prompt.test.js
 // js/chat/prompt.js の単体テスト（実行：npm test）
+//   - Ollama に送る文（返事のシステムプロンプト・動的ノート・記憶の抽出の指示）と、ログイン時のあいさつを確かめる
+//   - 変わりにくいものを先に並べるのは、Ollama のキャッシュを効かせるため（理由は js/chat/prompt.js の先頭）
+//   - 動的ノートに渡す返事は新しい順。並びの1つ目が前回の返事、2つ目が2回前の返事
 // =========================================
 
 const test   = require("node:test");
@@ -53,10 +56,10 @@ test("buildMemoryPrompt: 往復を順番どおりに並べ、既に知ってい�
     [["今日も残業だった", "残業だったんだね"], ["上司に急に仕事振られて", "急にか…"], ["断れなかった", "断れなかったんだ…"]],
     { 名前: "たろう" }
   );
-  const first  = prompt.indexOf("ユーザー：「今日も残業だった」\nAIの返答：「残業だったんだね」");
-  const second = prompt.indexOf("ユーザー：「上司に急に仕事振られて」\nAIの返答：「急にか…」");
-  const third  = prompt.indexOf("ユーザー：「断れなかった」\nAIの返答：「断れなかったんだ…」");
-  assert.ok(first !== -1 && first < second && second < third, "往復の順番が違う");
+  const firstPosition  = prompt.indexOf("ユーザー：「今日も残業だった」\nAIの返答：「残業だったんだね」");
+  const secondPosition = prompt.indexOf("ユーザー：「上司に急に仕事振られて」\nAIの返答：「急にか…」");
+  const thirdPosition  = prompt.indexOf("ユーザー：「断れなかった」\nAIの返答：「断れなかったんだ…」");
+  assert.ok(firstPosition !== -1 && firstPosition < secondPosition && secondPosition < thirdPosition, "往復の順番が違う");
   assert.ok(prompt.includes('"名前": "たろう"'), "既に知っている情報がない");
   assert.ok(prompt.includes("新しい情報がなければ {} を返してください"), "指示が欠けている");
 });
@@ -106,7 +109,7 @@ test("extractLineEnding: 終わりの「…」「！」などを除いて、最�
 // buildDynamicNote
 // -----------------------------------------
 // 返事 { line, share, question } を作る（新しい順に並べて渡す）
-const r = (line, question = "", share = "") => ({ line, share, question });
+const makeReply = (line, question = "", share = "") => ({ line, share, question });
 
 test("buildDynamicNote: 返事も気持ちもなければ空", () => {
   assert.equal(buildDynamicNote({ recentReplies: [], userEmotions: [] }), "");
@@ -114,7 +117,7 @@ test("buildDynamicNote: 返事も気持ちもなければ空", () => {
 });
 
 test("buildDynamicNote: 文末の一覧は新しい順", () => {
-  const note = buildDynamicNote({ recentReplies: [r("雨降ってきたんだね…"), r("それは大変だね！")] });
+  const note = buildDynamicNote({ recentReplies: [makeReply("雨降ってきたんだね…"), makeReply("それは大変だね！")] });
   assert.ok(
     note.includes("【言い方の重複回避】\n直近のlineの終わり方は 「…んだね」「…変だね」 だった。今回はこれらと違う終わり方・違う受け止め方にすること。"),
     "文末の一覧が新しい順になっていない"
@@ -123,47 +126,47 @@ test("buildDynamicNote: 文末の一覧は新しい順", () => {
 
 test("buildDynamicNote: 直近2回の line か question に「感じ」があれば、line でも question でも使わない文を付ける", () => {
   const sentence = "今回は line でも question でも「感じ」を使わないこと。";
-  const twoBack = buildDynamicNote({ recentReplies: [r("そっか"), r("眠いんだね", "どんな感じ？")] });
-  assert.ok(twoBack.includes(sentence), "2回前の question の「感じ」を見ていない");
-  const prev = buildDynamicNote({ recentReplies: [r("いい感じじゃん")] });
-  assert.ok(prev.includes(sentence), "前回の line の「感じ」を見ていない");
-  const threeBack = buildDynamicNote({ recentReplies: [r("そっか"), r("うん"), r("いい感じじゃん")] });
-  assert.ok(!threeBack.includes(sentence), "3回前の「感じ」まで見ている");
+  const noteForTwoRepliesBack = buildDynamicNote({ recentReplies: [makeReply("そっか"), makeReply("眠いんだね", "どんな感じ？")] });
+  assert.ok(noteForTwoRepliesBack.includes(sentence), "2回前の question の「感じ」を見ていない");
+  const noteForOneReplyBack = buildDynamicNote({ recentReplies: [makeReply("いい感じじゃん")] });
+  assert.ok(noteForOneReplyBack.includes(sentence), "前回の line の「感じ」を見ていない");
+  const noteForThreeRepliesBack = buildDynamicNote({ recentReplies: [makeReply("そっか"), makeReply("うん"), makeReply("いい感じじゃん")] });
+  assert.ok(!noteForThreeRepliesBack.includes(sentence), "3回前の「感じ」まで見ている");
 });
 
 test("buildDynamicNote: 前回の当てにいく言い方には、別の受け止め方にする文を付ける", () => {
   const sentence = "前回は気持ちを想像して問いかけたので、今回は別の受け止め方にすること。";
-  assert.ok(buildDynamicNote({ recentReplies: [r("体が重たい感じなのかな")] }).includes(sentence), "「感じなのかな」に当たっていない");
+  assert.ok(buildDynamicNote({ recentReplies: [makeReply("体が重たい感じなのかな")] }).includes(sentence), "「感じなのかな」に当たっていない");
   assert.ok(
-    buildDynamicNote({ recentReplies: [r("ミスしちゃったんだ…まだそのことが頭から離れなかったりする？")] }).includes(sentence),
+    buildDynamicNote({ recentReplies: [makeReply("ミスしちゃったんだ…まだそのことが頭から離れなかったりする？")] }).includes(sentence),
     "「ったりする？」に当たっていない"
   );
   assert.ok(
-    !buildDynamicNote({ recentReplies: [r("そっか"), r("体が重たい感じなのかな")] }).includes(sentence),
+    !buildDynamicNote({ recentReplies: [makeReply("そっか"), makeReply("体が重たい感じなのかな")] }).includes(sentence),
     "2回前だけなのに文が付いている"
   );
   assert.ok(
-    !buildDynamicNote({ recentReplies: [r("仕事が辛いんだね…", "どんなことがあったの？")] }).includes(sentence),
+    !buildDynamicNote({ recentReplies: [makeReply("仕事が辛いんだね…", "どんなことがあったの？")] }).includes(sentence),
     "ふつうの問いかけに文が付いている"
   );
 });
 
 test("buildDynamicNote: 直近2回に気づかいの言葉があれば（share も見る）、気づかい以外の返し方にする文を付ける", () => {
   const sentence = "今回は気づかい以外の返し方（反応・受け止め・問いかけ）にすること。";
-  const inShare = buildDynamicNote({ recentReplies: [r("そっか"), r("寒いのかぁ", "", "ちゃんと暖かくしてね")] });
-  assert.ok(inShare.includes(sentence), "2回前の share を見ていない");
-  const threeBack = buildDynamicNote({ recentReplies: [r("そっか"), r("うん"), r("寒いのかぁ、ちゃんと暖かくしてね")] });
-  assert.ok(!threeBack.includes(sentence), "3回前の気づかいまで見ている");
+  const noteForTwoRepliesBack = buildDynamicNote({ recentReplies: [makeReply("そっか"), makeReply("寒いのかぁ", "", "ちゃんと暖かくしてね")] });
+  assert.ok(noteForTwoRepliesBack.includes(sentence), "2回前の share を見ていない");
+  const noteForThreeRepliesBack = buildDynamicNote({ recentReplies: [makeReply("そっか"), makeReply("うん"), makeReply("寒いのかぁ、ちゃんと暖かくしてね")] });
+  assert.ok(!noteForThreeRepliesBack.includes(sentence), "3回前の気づかいまで見ている");
 });
 
 test("buildDynamicNote: 気づかい以外の返し方にする文のあとに、お礼やあいさつに返す文を付ける", () => {
   const sentence = "今回は気づかい以外の返し方（反応・受け止め・問いかけ）にすること。お礼やあいさつには、まずそれに返すこと。";
   assert.ok(
-    buildDynamicNote({ recentReplies: [r("寒いのかぁ、ちゃんと暖かくしてね")] }).includes(sentence),
+    buildDynamicNote({ recentReplies: [makeReply("寒いのかぁ、ちゃんと暖かくしてね")] }).includes(sentence),
     "気づかいの文のあとに、お礼やあいさつに返す文がない"
   );
   assert.ok(
-    !buildDynamicNote({ recentReplies: [r("そっか"), r("うん")] }).includes("お礼やあいさつには"),
+    !buildDynamicNote({ recentReplies: [makeReply("そっか"), makeReply("うん")] }).includes("お礼やあいさつには"),
     "気づかいがないのに、お礼やあいさつに返す文が付いている"
   );
 });
@@ -171,31 +174,31 @@ test("buildDynamicNote: 気づかい以外の返し方にする文のあとに�
 test("buildDynamicNote: 直近2回の問いかけが「今日」で始まっていれば（？で終わる line も見る）、「今日」で始めない文を付ける", () => {
   const sentence = "直近の問いかけを「今日」で始めたので、今回は「今日」で始めず、別のことを聞くこと。";
   assert.ok(
-    buildDynamicNote({ recentReplies: [r("そっか"), r("寒いのかぁ", "今日は外にいたの？")] }).includes(sentence),
+    buildDynamicNote({ recentReplies: [makeReply("そっか"), makeReply("寒いのかぁ", "今日は外にいたの？")] }).includes(sentence),
     "2回前の question の「今日」を見ていない"
   );
   assert.ok(
-    buildDynamicNote({ recentReplies: [r("眠いんだね…今日はどんな一日だったの？")] }).includes(sentence),
+    buildDynamicNote({ recentReplies: [makeReply("眠いんだね…今日はどんな一日だったの？")] }).includes(sentence),
     "？で終わる line の「今日」を見ていない"
   );
   assert.ok(
-    !buildDynamicNote({ recentReplies: [r("そっか"), r("うん"), r("寒いのかぁ", "今日は外にいたの？")] }).includes(sentence),
+    !buildDynamicNote({ recentReplies: [makeReply("そっか"), makeReply("うん"), makeReply("寒いのかぁ", "今日は外にいたの？")] }).includes(sentence),
     "3回前の「今日」まで見ている"
   );
   assert.ok(
-    !buildDynamicNote({ recentReplies: [r("今日も寒いんだね", "何か飲んでる？")] }).includes(sentence),
+    !buildDynamicNote({ recentReplies: [makeReply("今日も寒いんだね", "何か飲んでる？")] }).includes(sentence),
     "問いかけでない line の「今日」に文が付いている"
   );
   assert.ok(
-    buildDynamicNote({ recentReplies: [r("寒いね", "そっか、今日は何してたの？")] }).includes(sentence),
+    buildDynamicNote({ recentReplies: [makeReply("寒いね", "そっか、今日は何してたの？")] }).includes(sentence),
     "question の読点のあとの「今日」を見ていない"
   );
   assert.ok(
-    buildDynamicNote({ recentReplies: [r("寒いね", "今日は何してたの")] }).includes(sentence),
+    buildDynamicNote({ recentReplies: [makeReply("寒いね", "今日は何してたの")] }).includes(sentence),
     "「？」のない question の「今日」を見ていない"
   );
   assert.ok(
-    !buildDynamicNote({ recentReplies: [r("今日は寒いね、外にいたの？")] }).includes(sentence),
+    !buildDynamicNote({ recentReplies: [makeReply("今日は寒いね、外にいたの？")] }).includes(sentence),
     "line の最後の問いが「今日」で始まらないのに文が付いている"
   );
 });

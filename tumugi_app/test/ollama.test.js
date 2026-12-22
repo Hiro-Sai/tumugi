@@ -1,6 +1,7 @@
 // =========================================
 // test/ollama.test.js
 // js/shared/ollama.js の単体テスト（実行：npm test）
+//   - 画面が待つ長さ（TIMEOUTS）は、main 側の確かめ（main/safe-fetch.js の readTimeoutMs）と合わせて見る
 // =========================================
 
 const test   = require("node:test");
@@ -13,7 +14,7 @@ const {
 const { readTimeoutMs } = require("../main/safe-fetch");
 
 // -----------------------------------------
-// 使うモデル（DEFAULT_MODEL だけで決める。PC に保存した値は読まない。レビューの C1）
+// 使うモデル（DEFAULT_MODEL だけで決める。PC に保存した値は読まない）
 // -----------------------------------------
 test("使うモデルは DEFAULT_MODEL（gemma4:e4b）だけで決め、保存した値を読むしくみはない", () => {
   assert.equal(DEFAULT_MODEL, "gemma4:e4b");
@@ -22,13 +23,13 @@ test("使うモデルは DEFAULT_MODEL（gemma4:e4b）だけで決め、保存�
 });
 
 // -----------------------------------------
-// TIMEOUTS（画面が Ollama を待つ長さ。レビューの E2）
+// TIMEOUTS（画面が Ollama を待つ長さ）
 // -----------------------------------------
-test("TIMEOUTS: どれも main.js が受け付ける長さ（1秒〜5分の整数）で、Node の fetch の既定（5分）より短い", () => {
+test("TIMEOUTS: どれも main 側が受け付ける長さ（1秒〜5分の整数）で、Node の fetch の既定（5分）より短い", () => {
   assert.deepEqual(Object.keys(TIMEOUTS).sort(), ["checkMs", "judgeMs", "replyFirstPieceMs", "replyPieceGapMs"]);
   for (const [name, ms] of Object.entries(TIMEOUTS)) {
-    // 受け付けない値だと、main.js は時間切れを付けない（付け忘れと同じになる）
-    assert.equal(readTimeoutMs(ms), ms, `${name} を main.js が受け付けない`);
+    // 受け付けない値だと、main 側は時間切れを付けない（付け忘れと同じになる）
+    assert.equal(readTimeoutMs(ms), ms, `${name} を main 側が受け付けない`);
     assert.ok(ms < 300000, `${name} が5分より短くない（付けても効かない）`);
   }
   // かけらのあいだは、最初のかけらまでより短い（最初は、モデルの読み込みと順番待ちを含むため）
@@ -68,9 +69,9 @@ test("readTimings: ナノ秒をミリ秒に直す", () => {
 });
 
 test("readTimings: 欄がなければ0", () => {
-  const zero = { promptTokens: 0, promptMs: 0, evalTokens: 0, evalMs: 0 };
-  assert.deepEqual(readTimings({}), zero);
-  assert.deepEqual(readTimings(undefined), zero);
+  const allZero = { promptTokens: 0, promptMs: 0, evalTokens: 0, evalMs: 0 };
+  assert.deepEqual(readTimings({}), allZero);
+  assert.deepEqual(readTimings(undefined), allZero);
 });
 
 // -----------------------------------------
@@ -119,8 +120,8 @@ test("hasModel: 一覧やモデル名が読めないときは false", () => {
 test("isModelMissing: Ollama が 404 を返したときだけ true", () => {
   assert.equal(isModelMissing({ ok: false, reason: "http_error", status: 404 }), true);
   // 返事の呼び出しが投げる例外（Ollama の答えの reason と status を写したもの）
-  const err = Object.assign(new Error("ollama_error"), { reason: "http_error", status: 404 });
-  assert.equal(isModelMissing(err), true);
+  const replyError = Object.assign(new Error("ollama_error"), { reason: "http_error", status: 404 });
+  assert.equal(isModelMissing(replyError), true);
 
   assert.equal(isModelMissing({ ok: false, reason: "http_error", status: 500 }), false);
   assert.equal(isModelMissing({ ok: false, reason: "connection_refused" }), false);

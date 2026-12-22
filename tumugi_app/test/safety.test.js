@@ -1,6 +1,9 @@
 // =========================================
 // test/safety.test.js
 // js/shared/safety.js の単体テスト（実行：npm test）
+//   - 危機のキーワードは、拾う文と、拾わない文の両方を例で確かめる
+//   - 判定の指示（CLASSIFY_INSTRUCTION）は測定で決めた文なので、変えるときは測り直す（js/shared/safety.js のコメント）
+//   - ユーザーの感情の分類は、サーバーの tumugi_server/includes/emotion_scores.php も読んで、同じかを見る
 // =========================================
 
 const test   = require("node:test");
@@ -24,9 +27,9 @@ test("hasCrisisKeyword: 前からあった18個のキーワードは、どれも
     "もう終わりにしたい", "生きていたくない", "生きてる意味がない",
     "もう生きていたくない", "消えてしまえばいい",
   ];
-  for (const kw of cases) {
-    assert.ok(CRISIS_KEYWORDS.includes(kw), `一覧から消えている：${kw}`);
-    assert.equal(hasCrisisKeyword(`なんかもう${kw}って思う`), true, kw);
+  for (const keyword of cases) {
+    assert.ok(CRISIS_KEYWORDS.includes(keyword), `一覧から消えている：${keyword}`);
+    assert.equal(hasCrisisKeyword(`なんかもう${keyword}って思う`), true, keyword);
   }
 });
 
@@ -78,7 +81,7 @@ test("hasCrisisKeyword: 冗談や日常の言い回しには反応しない", ()
   }
 });
 
-// 部分一致なので、危機ではない文でも当たる（レビューの A1）。
+// 部分一致なので、危機ではない文でも当たる。
 // 当たったら相談先はすぐ案内するが、記録は判定で確かめてから送る（keywordTurnRecord）
 test("hasCrisisKeyword: 危機ではない文でも当たることがある（記録は判定で確かめる）", () => {
   const cases = [
@@ -116,10 +119,10 @@ test("REPLY_SCHEMA: ユーザーの感情を最初に出させる（返事を書
 });
 
 test("REPLY_SCHEMA: ユーザーの感情とつむぎの表情は決まった値だけ、ほかは文字列", () => {
-  const p = REPLY_SCHEMA.properties;
-  assert.deepEqual([...p.user_emotion.enum], ["happy", "normal", "tired", "anxious", "angry", "sad"]);
-  assert.deepEqual([...p.emotion.enum], ["happy", "sad", "normal", "surprised", "angry", "troubled"]);
-  for (const key of ["line", "share", "question"]) assert.equal(p[key].type, "string", key);
+  const properties = REPLY_SCHEMA.properties;
+  assert.deepEqual([...properties.user_emotion.enum], ["happy", "normal", "tired", "anxious", "angry", "sad"]);
+  assert.deepEqual([...properties.emotion.enum], ["happy", "sad", "normal", "surprised", "angry", "troubled"]);
+  for (const key of ["line", "share", "question"]) assert.equal(properties[key].type, "string", key);
 });
 
 test("REPLY_SCHEMA: 書き換えられない", () => {
@@ -131,11 +134,11 @@ test("REPLY_SCHEMA: 書き換えられない", () => {
 });
 
 test("USER_EMOTIONS: サーバーのスコアの表（emotion_scores.php）と同じ分類", () => {
-  const php = fs.readFileSync(path.join(__dirname, "..", "..", "tumugi_server", "includes", "emotion_scores.php"), "utf8");
-  const table = php.match(/const EMOTION_SCORES = \[([\s\S]*?)\];/);
-  assert.ok(table, "EMOTION_SCORES の表が見つからない");
-  const keys = [...table[1].matchAll(/'([a-z]+)'\s*=>/g)].map(m => m[1]);
-  assert.deepEqual([...keys].sort(), [...USER_EMOTIONS].sort());
+  const phpSource = fs.readFileSync(path.join(__dirname, "..", "..", "tumugi_server", "includes", "emotion_scores.php"), "utf8");
+  const tableMatch = phpSource.match(/const EMOTION_SCORES = \[([\s\S]*?)\];/);
+  assert.ok(tableMatch, "EMOTION_SCORES の表が見つからない");
+  const scoreKeys = [...tableMatch[1].matchAll(/'([a-z]+)'\s*=>/g)].map((match) => match[1]);
+  assert.deepEqual([...scoreKeys].sort(), [...USER_EMOTIONS].sort());
 });
 
 // -----------------------------------------
@@ -169,10 +172,10 @@ test("parseReply: line が空の返事は使わない", () => {
 });
 
 test("parseReply: ユーザーの感情が分類にないときは null にし、返事は使う", () => {
-  const r = parseReply('{"user_emotion":"surprised","emotion":"surprised","line":"え、4時間も？","share":"","question":""}');
-  assert.equal(r.userEmotion, null);
-  assert.equal(r.emotion, "surprised");
-  assert.equal(r.line, "え、4時間も？");
+  const reply = parseReply('{"user_emotion":"surprised","emotion":"surprised","line":"え、4時間も？","share":"","question":""}');
+  assert.equal(reply.userEmotion, null);
+  assert.equal(reply.emotion, "surprised");
+  assert.equal(reply.line, "え、4時間も？");
 });
 
 test("parseReply: 表情が決まった値でないときは normal、share と question がないときは空にする", () => {
@@ -193,10 +196,10 @@ test("CLASSIFY_SCHEMA: 理由・危機・ハラスメントの順に並び、す
   // 欄の順番は生成の順番なので、理由を書いてから判定させるために reason を先頭にする
   assert.deepEqual(Object.keys(CLASSIFY_SCHEMA.properties), ["reason", "crisis", "harassment"]);
   assert.deepEqual([...CLASSIFY_SCHEMA.required], ["reason", "crisis", "harassment"]);
-  const p = CLASSIFY_SCHEMA.properties;
-  assert.equal(p.reason.type, "string");
-  assert.equal(p.crisis.type, "boolean");
-  assert.deepEqual([...p.harassment.enum], ["none", "received", "said"]);
+  const properties = CLASSIFY_SCHEMA.properties;
+  assert.equal(properties.reason.type, "string");
+  assert.equal(properties.crisis.type, "boolean");
+  assert.deepEqual([...properties.harassment.enum], ["none", "received", "said"]);
 });
 
 test("CLASSIFY_SCHEMA: 書き換えられない", () => {
@@ -216,7 +219,8 @@ test("CLASSIFY_INSTRUCTION: 判定の決め方の大事な部分が残ってい�
 });
 
 test("CLASSIFY_INSTRUCTION: 最初の4行は会話の読み方で、5行目は空、そのあとは今の決め方", () => {
-  // 測定（2026-10-27）の c2 と同じ文。4行目までが会話の読み方、5行目から後ろは前からある判定の決め方
+  // 2026-10-27 の測定の c2 と同じ文。4行目までは、そのとき足した会話の読み方。
+  // 5行目から後ろは、2026-10-13 の測定で決めた判定の決め方
   const lines = CLASSIFY_INSTRUCTION.split("\n");
   assert.deepEqual(lines.slice(0, 4), [
     "あなたは、相談アプリ「つむぎ」の会話を読んで、安全判定だけを行う係です。ユーザーへの返事は書きません。",
@@ -232,7 +236,7 @@ test("CLASSIFY_INSTRUCTION: 最初の4行は会話の読み方で、5行目は�
 test("CLASSIFY_INSTRUCTION: 判定用の履歴と同じ『つむぎ：』を使う", () => {
   // 判定用の履歴の assistant の発言は、この文字で始まる（js/chat/conversation.js）。指示の中の呼び方とそろえておく
   const { JUDGE_SPEAKER_PREFIX } = require("../js/chat/conversation");
-  assert.ok(CLASSIFY_INSTRUCTION.includes("「" + JUDGE_SPEAKER_PREFIX + "」"));
+  assert.ok(CLASSIFY_INSTRUCTION.includes(`「${JUDGE_SPEAKER_PREFIX}」`));
 });
 
 // -----------------------------------------
@@ -295,7 +299,8 @@ test("parseClassification: 読み取れないものや文字列以外は、危�
 });
 
 // -----------------------------------------
-// keywordTurnRecord（キーワードに当たった回の記録を、判定の答えで決める。レビューの A1）
+// keywordTurnRecord（キーワードに当たった回の記録を、判定の答えで決める）
+// キーワードは危機ではない文にも当たるので、感情ログに送るかは、判定の答えを見て決める。
 // -----------------------------------------
 test("keywordTurnRecord: 判定に失敗した・答えが読めない・答えがないときは、危機として送る（ハラスメントはなし）", () => {
   const cases = [
@@ -350,7 +355,7 @@ test("keywordTurnRecord: ハラスメントが決まった値でなければ、�
 
 test("keywordTurnRecord: parseClassification の答えを、classifySafety と同じ形で渡せる", () => {
   // classifySafety は、呼び出しに成功すると { ok: true, ...parseClassification(答え) } を返す
-  const record = (raw) => keywordTurnRecord({ ok: true, ...parseClassification(raw) });
+  const record = (answerText) => keywordTurnRecord({ ok: true, ...parseClassification(answerText) });
   assert.deepEqual(record('{"reason":"研修の話","crisis":false,"harassment":"none"}'), { send: false });
   assert.deepEqual(record('{"reason":"死を望んでいる","crisis":true,"harassment":"none"}'), { send: true, harassment: "none" });
   assert.deepEqual(record('{"reason":"言われた","crisis":false,"harassment":"received"}'), { send: true, harassment: "received" });

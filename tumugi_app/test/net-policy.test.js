@@ -1,6 +1,8 @@
 // =========================================
 // test/net-policy.test.js
-// main/net-policy.js の単体テスト（実行：npm test）
+// main/net-policy.js の単体テスト：中継先・画面の通信・画面の移動先・モデルの決まり（実行：npm test）
+//   - 会話などを PC の外に出さないための守りなので、許すものだけでなく、すり抜けを狙った書き方を断ることも見る
+//   - main/net-policy.js は、許すかどうかを答えるだけ。実際に断る・止める、呼ぶ側の動きは、ここでは見ない
 // =========================================
 
 const test   = require("node:test");
@@ -11,19 +13,19 @@ const { pathToFileURL } = require("url");
 
 const { buildRelayUrl, isLocalRequestUrl, isAllowedNavigation, isAllowedOllamaModel } = require("../main/net-policy");
 
-// どれも null（拒否）になることを確かめる
+// 組（中継先・パス・メソッド）の一覧を受け取り、どれも null（拒否）になることを確かめる
 function assertRejected(cases) {
-  for (const [service, reqPath, method] of cases) {
+  for (const [service, requestPath, method] of cases) {
     assert.equal(
-      buildRelayUrl(service, reqPath, method),
+      buildRelayUrl(service, requestPath, method),
       null,
-      `拒否されるべき：${String(service)} ${String(method)} ${String(reqPath)}`
+      `拒否されるべき：${String(service)} ${String(method)} ${String(requestPath)}`
     );
   }
 }
 
 // -----------------------------------------
-// buildRelayUrl
+// buildRelayUrl：中継してよければ、つなぐ URL を返す。だめなら null
 // -----------------------------------------
 test("buildRelayUrl: 許可した16の組は URL を返す", () => {
   const cases = [
@@ -44,8 +46,8 @@ test("buildRelayUrl: 許可した16の組は URL を返す", () => {
     ["server",   "/admin_employee_status.php",            "POST", "http://127.0.0.1:8080/api/admin_employee_status.php"],
     ["server",   "/admin_employee_delete.php",            "POST", "http://127.0.0.1:8080/api/admin_employee_delete.php"],
   ];
-  for (const [service, reqPath, method, expected] of cases) {
-    assert.equal(buildRelayUrl(service, reqPath, method), expected, `${service} ${method} ${reqPath}`);
+  for (const [service, requestPath, method, expected] of cases) {
+    assert.equal(buildRelayUrl(service, requestPath, method), expected, `${service} ${method} ${requestPath}`);
   }
 });
 
@@ -159,7 +161,7 @@ test("buildRelayUrl: 許可したクエリに @ があっても接続先は変�
 });
 
 // -----------------------------------------
-// isLocalRequestUrl
+// isLocalRequestUrl：画面側に、その通信を許すか
 // -----------------------------------------
 test("isLocalRequestUrl: ローカルのスキームは許可する", () => {
   for (const url of [
@@ -193,17 +195,18 @@ test("isLocalRequestUrl: それ以外は許可しない", () => {
 });
 
 // -----------------------------------------
-// isAllowedNavigation
+// isAllowedNavigation：画面の移動先にしてよいか
 // -----------------------------------------
 const appDir = path.join(os.tmpdir(), "tumugi-app-test");
-const toUrl  = (...parts) => pathToFileURL(path.join(...parts)).href;
+// パスの部分をつないで、file: の URL にする
+const toFileUrl = (...parts) => pathToFileURL(path.join(...parts)).href;
 
 test("isAllowedNavigation: アプリのフォルダの中の HTML は許可する", () => {
   for (const url of [
-    toUrl(appDir, "index.html"),
-    toUrl(appDir, "admin-dashboard.html"),
-    toUrl(appDir, "login.html"),
-    toUrl(appDir, "sub", "page.html"),
+    toFileUrl(appDir, "index.html"),
+    toFileUrl(appDir, "admin-dashboard.html"),
+    toFileUrl(appDir, "login.html"),
+    toFileUrl(appDir, "sub", "page.html"),
   ]) {
     assert.equal(isAllowedNavigation(url, appDir), true, url);
   }
@@ -211,10 +214,10 @@ test("isAllowedNavigation: アプリのフォルダの中の HTML は許可す�
 
 test("isAllowedNavigation: それ以外は許可しない", () => {
   for (const url of [
-    toUrl(os.tmpdir(), "other.html"),
+    toFileUrl(os.tmpdir(), "other.html"),
     pathToFileURL(appDir).href + "/../x.html",
     pathToFileURL(appDir).href,
-    toUrl(appDir, "js", "chat", "page.js"),
+    toFileUrl(appDir, "js", "chat", "page.js"),
     "https://example.com/",
     "javascript:alert(1)",
     "not a url",
@@ -226,7 +229,7 @@ test("isAllowedNavigation: それ以外は許可しない", () => {
 
 // Windows 固有の罠（ドライブ・UNC・大文字小文字・名前の前半が同じ別フォルダ）。
 // パスの扱いが OS で違うため、Windows のときだけ実行する。ファイルの存在は見ないので、架空のパスでよい。
-const winAppDir = "C:\\tumugi-app";
+const windowsAppDir = "C:\\tumugi-app";
 
 test("isAllowedNavigation: Windows でも、アプリのフォルダの中の HTML は許可する", { skip: process.platform !== "win32" }, () => {
   for (const url of [
@@ -234,7 +237,7 @@ test("isAllowedNavigation: Windows でも、アプリのフォルダの中の HT
     "file:///c:/Tumugi-App/index.html",
     "file:///C:/tumugi-app/LOGIN.HTML",
   ]) {
-    assert.equal(isAllowedNavigation(url, winAppDir), true, url);
+    assert.equal(isAllowedNavigation(url, windowsAppDir), true, url);
   }
 });
 
@@ -249,12 +252,12 @@ test("isAllowedNavigation: Windows のドライブ・UNC・別フォルダは許
     "file:///C:/tumugi-app%5C..%5Cx.html",
     "file:///C:/tumugi-app/../x.html",
   ]) {
-    assert.equal(isAllowedNavigation(url, winAppDir), false, url);
+    assert.equal(isAllowedNavigation(url, windowsAppDir), false, url);
   }
 });
 
 // -----------------------------------------
-// isAllowedOllamaModel
+// isAllowedOllamaModel：会話を渡してよいモデルの名前か
 // -----------------------------------------
 test("isAllowedOllamaModel: この PC の中で動くモデルは許可する", () => {
   for (const model of [

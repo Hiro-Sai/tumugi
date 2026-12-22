@@ -1,9 +1,9 @@
 // =========================================
 // test/console-log.test.js
-// アプリの JS の console に、社員の気持ち・発言・記憶・パスワード・トークンを渡していないかのテスト
-// （レビューの E6。実行：npm test）
-// console の呼び出しの引数から、文字列の中身を除いた名前（変数・プロパティ）を拾い、下の一覧と照らす。
-// 名前で見るので、一覧にない名前の変数で渡すのは防げない（付け忘れ・戻し忘れの見張り）。
+// アプリの JS の console に、社員の気持ち・発言・記憶・パスワード・トークンを渡していないかのテスト（実行：npm test）
+//   - console に出さないのは、開発者ツールやターミナルを開いた人に、社員の気持ちや発言が見えてしまうため
+//   - console の呼び出しの引数から、文字列の中身を除いた名前（変数・プロパティ）を拾い、下の一覧と照らす
+//   - 名前で見るので、一覧にない名前の変数で渡すのは防げない（付け忘れ・戻し忘れの見張り）
 // =========================================
 
 const test   = require("node:test");
@@ -36,59 +36,68 @@ const SENSITIVE_NAMES = [
 ];
 
 // 引用符の文字列（'…' か "…"）を飛ばし、閉じた引用符の次の位置を返す
-function skipQuoted(source, i) {
-  const quote = source[i];
-  for (i++; i < source.length && source[i] !== quote; i++) {
-    if (source[i] === "\\") i++;
+function skipQuoted(source, start) {
+  const quote = source[start];
+  let position = start + 1;
+  while (position < source.length && source[position] !== quote) {
+    position += source[position] === "\\" ? 2 : 1;
   }
-  return i + 1;
+  return position + 1;
 }
 
-// pos から、対応する閉じ括弧（close）の手前までを読み、文字列の中身を除いたコードと、閉じ括弧の次の位置を返す。
-// テンプレート（`…`）は、${…} の中だけをコードとして読む
-function readUntilClose(source, pos, close) {
-  const opens = { "(": ")", "[": "]", "{": "}" };
-  const stack = [close];
+// start（開きの ` の位置）からテンプレートを読み、${…} の中のコードと、閉じの ` の次の位置を返す
+function readTemplate(source, start) {
   let code = "";
-  let i = pos;
-  while (i < source.length) {
-    const ch = source[i];
-    if (ch === '"' || ch === "'") {
-      i = skipQuoted(source, i);
-      code += " ";
-    } else if (ch === "`") {
-      for (i++; i < source.length && source[i] !== "`"; ) {
-        if (source[i] === "\\") {
-          i += 2;
-        } else if (source[i] === "$" && source[i + 1] === "{") {
-          const inner = readUntilClose(source, i + 2, "}");
-          code += ` ${inner.code} `;
-          i = inner.end;
-        } else {
-          i++;
-        }
-      }
-      i++; // 閉じの `
-      code += " ";
+  let position = start + 1;
+  while (position < source.length && source[position] !== "`") {
+    if (source[position] === "\\") {
+      position += 2;
+    } else if (source[position] === "$" && source[position + 1] === "{") {
+      const inner = readUntilClose(source, position + 2, "}");
+      code += ` ${inner.code} `;
+      position = inner.end;
     } else {
-      if (opens[ch]) {
-        stack.push(opens[ch]);
-      } else if (ch === stack[stack.length - 1]) {
-        stack.pop();
-        if (stack.length === 0) return { code, end: i + 1 };
+      position++;
+    }
+  }
+  return { code: `${code} `, end: position + 1 };
+}
+
+// start から、対応する閉じ括弧（close）の手前までを読み、文字列の中身を除いたコードと、閉じ括弧の次の位置を返す。
+// テンプレート（`…`）は、${…} の中だけをコードとして読む
+function readUntilClose(source, start, close) {
+  const closingBracketOf = { "(": ")", "[": "]", "{": "}" };
+  const expectedClosers = [close];
+  let code = "";
+  let position = start;
+  while (position < source.length) {
+    const character = source[position];
+    if (character === '"' || character === "'") {
+      position = skipQuoted(source, position);
+      code += " ";
+    } else if (character === "`") {
+      const template = readTemplate(source, position);
+      code += template.code;
+      position = template.end;
+    } else {
+      if (closingBracketOf[character]) {
+        expectedClosers.push(closingBracketOf[character]);
+      } else if (character === expectedClosers[expectedClosers.length - 1]) {
+        expectedClosers.pop();
+        if (expectedClosers.length === 0) return { code, end: position + 1 };
       }
-      code += ch;
-      i++;
+      code += character;
+      position++;
     }
   }
   throw new Error(`閉じ括弧（${close}）が見つからない`);
 }
 
 // console の呼び出しごとに、引数で使っている名前の一覧を返す
-function consoleArgNames(source) {
+function consoleArgumentNames(source) {
   const calls = [];
-  for (const m of source.matchAll(/\bconsole\.(?:log|info|warn|error|debug|trace|table|dir)\s*\(/g)) {
-    const { code } = readUntilClose(source, m.index + m[0].length, ")");
+  for (const match of source.matchAll(/\bconsole\.(?:log|info|warn|error|debug|trace|table|dir)\s*\(/g)) {
+    const { code } = readUntilClose(source, match.index + match[0].length, ")");
     calls.push(code.match(/[A-Za-z_$][\w$]*/g) ?? []);
   }
   return calls;
@@ -105,7 +114,7 @@ test("console の引数の読み方：文字列の中は見ず、テンプレー
     "myconsole.log(fifth);",
     "console.info(`[d] ${`${sixth}`}`);",
   ].join("\n");
-  assert.deepEqual(consoleArgNames(sample), [
+  assert.deepEqual(consoleArgumentNames(sample), [
     ["first"],
     ["second", "score"],
     ["third", "fourth"],
@@ -129,12 +138,12 @@ test("アプリの JS の console に、気持ち・発言・記憶・パスワ�
   let count = 0;
   for (const file of files) {
     const source = readAppFile(file);
-    for (const names of consoleArgNames(source)) {
+    for (const names of consoleArgumentNames(source)) {
       count++;
       const found = names.filter(name => SENSITIVE_NAMES.includes(name));
       assert.deepEqual(found, [], `${file} の console に渡している: ${found.join("・")}`);
     }
   }
-  // 読み方が変わって、1つも拾えないまま通るのを防ぐ（2026-11-25 の時点で55個ほど）
+  // 読み方が変わって、1つも拾えないまま通るのを防ぐ（今は50個あまりある）
   assert.ok(count >= 40, `console の呼び出しが ${count} 個しか見つからない`);
 });

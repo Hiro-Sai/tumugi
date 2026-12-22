@@ -1,21 +1,20 @@
 // =========================================
 // test/ollama-relay.test.js
 // main/ollama-relay.js の単体テスト（実行：npm test）
-// 返事の読み取り（readOllamaStream）と、かけらを送るチャンネル名のテストは、レビューの E4。
-// 返事を少しずつ頼むとき（fetchOllamaStream）の時間切れ（レビューの E2）は、
-// テストの中で 127.0.0.1 に小さなサーバーを立てて、本当に起こして確かめる。
+//   - 返事を少しずつ頼むとき（fetchOllamaStream）の時間切れは、テストの中で 127.0.0.1 に小さなサーバーを立てて、
+//     本当に起こして確かめる（test-helpers/local-server.js）
+//   - ほかに、送る body に足すもの・行の分け方・返事の読み取り・かけらを送るチャンネル名を見る
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
-const http   = require("node:http");
-const fs     = require("fs");
-const path   = require("path");
 
 const {
   CPU_ONLY_OPTIONS, STREAM_PIECE_CHANNEL,
   withRelayOptions, createLineSplitter, readOllamaStream, fetchOllamaStream,
 } = require("../main/ollama-relay");
+const { startServer, makeClosedUrl, readBody } = require("../test-helpers/local-server");
+const { readAppFile } = require("../test-helpers/source-code");
 
 // -----------------------------------------
 // withRelayOptions
@@ -89,45 +88,14 @@ function streamResponse(chunks) {
   }));
 }
 
-// テストの中だけで、127.0.0.1 に小さなサーバーを立てる（test/safe-fetch.test.js と同じ）。
-// 答えないつなぎも残さないように、テストが終わったら、すべてのつなぎを切ってから閉じる
-async function startServer(t, handler) {
-  const server = http.createServer(handler);
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  return `http://127.0.0.1:${server.address().port}`;
-}
-
-// だれも待ち受けていない（つながらない）ところ。いったん立てたサーバーを閉じて、その番号を使う
-async function closedUrl() {
-  const server = http.createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return `http://127.0.0.1:${port}`;
-}
-
-// 送られてきた body を、最後まで読んでから返す
-function readBody(req) {
-  return new Promise((resolve) => {
-    let text = "";
-    req.setEncoding("utf8");
-    req.on("data", (chunk) => { text += chunk; });
-    req.on("end", () => resolve(text));
-  });
-}
-
 // -----------------------------------------
-// readOllamaStream（main.js から移した。レビューの E4）
+// readOllamaStream（届いた返事を読んで、全文にする）
 // -----------------------------------------
 test("readOllamaStream: かけらを届いた順に onPiece に渡し、最後の行を土台に全文を返す", async () => {
   const pieces = [];
   let dataCount = 0;
   // 1行が2つのかけらに分かれて届く・\r\n で区切られる・最後の行に改行がない、を混ぜる
-  const res = await readOllamaStream(
+  const result = await readOllamaStream(
     streamResponse([
       pieceLine("こん").replace("\n", "\r\n") + '{"message":{"role":"assistant","content":"に',
       'ちは"},"done":false}\n',
@@ -138,7 +106,7 @@ test("readOllamaStream: かけらを届いた順に onPiece に渡し、最後�
   );
   assert.deepEqual(pieces, ["こん", "にちは"]);
   assert.equal(dataCount, 3, "届くたびに onData を呼んでいない");
-  assert.deepEqual(res, {
+  assert.deepEqual(result, {
     ok: true,
     status: 200,
     data: { message: { role: "assistant", content: "こんにちは" }, done: true, eval_count: 2 },
@@ -147,17 +115,17 @@ test("readOllamaStream: かけらを届いた順に onPiece に渡し、最後�
 
 test("readOllamaStream: 文字（UTF-8）の途中で分かれて届いても、正しく読む", async () => {
   const bytes = new TextEncoder().encode(pieceLine("つむぎ") + doneLine);
-  const cut = bytes.indexOf(0xe3) + 1; // 最初の日本語の文字（3バイト）の、1バイト目のあと
+  const splitIndex = bytes.indexOf(0xe3) + 1; // 最初の日本語の文字（3バイト）の、1バイト目のあと
   const pieces = [];
-  const res = await readOllamaStream(streamResponse([bytes.slice(0, cut), bytes.slice(cut)]), (piece) => pieces.push(piece));
+  const result = await readOllamaStream(streamResponse([bytes.slice(0, splitIndex), bytes.slice(splitIndex)]), (piece) => pieces.push(piece));
   assert.deepEqual(pieces, ["つむぎ"]);
-  assert.equal(res.ok, true);
-  assert.equal(res.data.message.content, "つむぎ");
+  assert.equal(result.ok, true);
+  assert.equal(result.data.message.content, "つむぎ");
 });
 
 test("readOllamaStream: エラーの行が届いたら、そこで止めて unknown（Ollama の文を message に入れる）", async () => {
   const pieces = [];
-  const res = await readOllamaStream(
+  const result = await readOllamaStream(
     streamResponse([
       pieceLine("あ"),
       JSON.stringify({ error: "model runner has unexpectedly stopped" }) + "\n",
@@ -166,82 +134,82 @@ test("readOllamaStream: エラーの行が届いたら、そこで止めて unkn
     ]),
     (piece) => pieces.push(piece)
   );
-  assert.deepEqual(res, { ok: false, reason: "unknown", message: "model runner has unexpectedly stopped" });
+  assert.deepEqual(result, { ok: false, reason: "unknown", message: "model runner has unexpectedly stopped" });
   assert.deepEqual(pieces, ["あ"]);
 });
 
 test("readOllamaStream: 読めない行（JSON でない・オブジェクトでない）は invalid_json", async () => {
-  for (const bad of ["not json\n", "[1,2]\n", "null\n", '"text"\n']) {
-    const res = await readOllamaStream(streamResponse([bad, doneLine]), () => {});
-    assert.deepEqual(res, { ok: false, reason: "invalid_json" }, bad);
+  for (const unreadableLine of ["not json\n", "[1,2]\n", "null\n", '"text"\n']) {
+    const result = await readOllamaStream(streamResponse([unreadableLine, doneLine]), () => {});
+    assert.deepEqual(result, { ok: false, reason: "invalid_json" }, unreadableLine);
   }
 });
 
 test("readOllamaStream: 最後の行（done: true）が届かずに終わったら、途中で切れたものとして unknown", async () => {
-  const res = await readOllamaStream(streamResponse([pieceLine("途中")]), () => {});
-  assert.deepEqual(res, { ok: false, reason: "unknown", message: "stream_ended_without_done" });
+  const result = await readOllamaStream(streamResponse([pieceLine("途中")]), () => {});
+  assert.deepEqual(result, { ok: false, reason: "unknown", message: "stream_ended_without_done" });
 });
 
 // -----------------------------------------
-// fetchOllamaStream（返事を少しずつ頼む。時間切れはレビューの E2）
+// fetchOllamaStream（返事を少しずつ頼む。待つ長さを超えたら時間切れ）
 // -----------------------------------------
-test("fetchOllamaStream: body を JSON で POST し、届いたかけらを渡して、全文を返す", async (t) => {
-  let got = null;
-  const url = await startServer(t, async (req, res) => {
-    got = { method: req.method, type: req.headers["content-type"], body: JSON.parse(await readBody(req)) };
+test("fetchOllamaStream: body を JSON で POST し、届いたかけらを渡して、全文を返す", async (testContext) => {
+  let received = null;
+  const url = await startServer(testContext, async (req, res) => {
+    received = { method: req.method, type: req.headers["content-type"], body: JSON.parse(await readBody(req)) };
     res.writeHead(200, { "Content-Type": "application/x-ndjson" });
     res.write(pieceLine("やっ"));
     res.end(pieceLine("ほー") + doneLine);
   });
   const body = { model: "gemma4:e4b", messages: [{ role: "user", content: "こんにちは" }], stream: true };
   const pieces = [];
-  const res = await fetchOllamaStream(url, body, (piece) => pieces.push(piece), { firstPieceMs: 3000, pieceGapMs: 3000 });
-  assert.deepEqual(got, { method: "POST", type: "application/json", body });
+  const result = await fetchOllamaStream(url, body, (piece) => pieces.push(piece), { firstPieceMs: 3000, pieceGapMs: 3000 });
+  assert.deepEqual(received, { method: "POST", type: "application/json", body });
   assert.deepEqual(pieces, ["やっ", "ほー"]);
-  assert.equal(res.ok, true);
-  assert.equal(res.data.message.content, "やっほー");
+  assert.equal(result.ok, true);
+  assert.equal(result.data.message.content, "やっほー");
 });
 
-test("fetchOllamaStream: 最初に何も届かなければ、firstPieceMs で timeout", async (t) => {
-  const url = await startServer(t, () => { /* 答えない */ });
-  const started = Date.now();
-  const res = await fetchOllamaStream(url, {}, () => {}, { firstPieceMs: 100, pieceGapMs: 3000 });
-  assert.deepEqual(res, { ok: false, reason: "timeout" });
-  assert.ok(Date.now() - started < 2500, "firstPieceMs で止まっていない");
+test("fetchOllamaStream: 最初に何も届かなければ、firstPieceMs で timeout", async (testContext) => {
+  const url = await startServer(testContext, () => { /* 答えない */ });
+  const startedAt = Date.now();
+  const result = await fetchOllamaStream(url, {}, () => {}, { firstPieceMs: 100, pieceGapMs: 3000 });
+  assert.deepEqual(result, { ok: false, reason: "timeout" });
+  assert.ok(Date.now() - startedAt < 2500, "firstPieceMs で止まっていない");
 });
 
-test("fetchOllamaStream: 頭だけ届いて、かけらが来ないときも、firstPieceMs で timeout", async (t) => {
-  const url = await startServer(t, (req, res) => {
+test("fetchOllamaStream: 頭だけ届いて、かけらが来ないときも、firstPieceMs で timeout", async (testContext) => {
+  const url = await startServer(testContext, (req, res) => {
     res.writeHead(200, { "Content-Type": "application/x-ndjson" });
     res.flushHeaders(); // 頭だけ送り、かけらは送らない
   });
-  const started = Date.now();
-  const res = await fetchOllamaStream(url, {}, () => {}, { firstPieceMs: 150, pieceGapMs: 3000 });
-  assert.deepEqual(res, { ok: false, reason: "timeout" });
-  assert.ok(Date.now() - started < 2500, "firstPieceMs で止まっていない");
+  const startedAt = Date.now();
+  const result = await fetchOllamaStream(url, {}, () => {}, { firstPieceMs: 150, pieceGapMs: 3000 });
+  assert.deepEqual(result, { ok: false, reason: "timeout" });
+  assert.ok(Date.now() - startedAt < 2500, "firstPieceMs で止まっていない");
 });
 
-test("fetchOllamaStream: 途中で止まったら、pieceGapMs で timeout（それまでのかけらは渡してある）", async (t) => {
-  const url = await startServer(t, (req, res) => {
+test("fetchOllamaStream: 途中で止まったら、pieceGapMs で timeout（それまでのかけらは渡してある）", async (testContext) => {
+  const url = await startServer(testContext, (req, res) => {
     res.writeHead(200, { "Content-Type": "application/x-ndjson" });
     res.write(pieceLine("あのね")); // 続きを送らない
   });
   const pieces = [];
-  const started = Date.now();
-  const res = await fetchOllamaStream(url, {}, (piece) => pieces.push(piece), { firstPieceMs: 3000, pieceGapMs: 150 });
-  assert.deepEqual(res, { ok: false, reason: "timeout" });
+  const startedAt = Date.now();
+  const result = await fetchOllamaStream(url, {}, (piece) => pieces.push(piece), { firstPieceMs: 3000, pieceGapMs: 150 });
+  assert.deepEqual(result, { ok: false, reason: "timeout" });
   assert.deepEqual(pieces, ["あのね"]);
-  assert.ok(Date.now() - started < 2500, "pieceGapMs で止まっていない（最初の時間のままになっている）");
+  assert.ok(Date.now() - startedAt < 2500, "pieceGapMs で止まっていない（最初の時間のままになっている）");
 });
 
-test("fetchOllamaStream: 届き続けるあいだは切れない（firstPieceMs を、全体の上限にしない）", async (t) => {
-  const url = await startServer(t, (req, res) => {
+test("fetchOllamaStream: 届き続けるあいだは切れない（firstPieceMs を、全体の上限にしない）", async (testContext) => {
+  const url = await startServer(testContext, (req, res) => {
     res.writeHead(200, { "Content-Type": "application/x-ndjson" });
-    let count = 0;
+    let sentCount = 0;
     const timer = setInterval(() => {
-      count += 1;
-      if (count <= 6) {
-        res.write(pieceLine(String(count)));
+      sentCount += 1;
+      if (sentCount <= 6) {
+        res.write(pieceLine(String(sentCount)));
         return;
       }
       clearInterval(timer);
@@ -251,42 +219,41 @@ test("fetchOllamaStream: 届き続けるあいだは切れない（firstPieceMs 
   });
   const pieces = [];
   // 全体では約0.4秒かかるが、最初のかけらは0.2秒のうちに、そのあとは0.3秒のうちに、いつも届く
-  const res = await fetchOllamaStream(url, {}, (piece) => pieces.push(piece), { firstPieceMs: 200, pieceGapMs: 300 });
-  assert.equal(res.ok, true, `途中で切れた（${res.reason}）`);
+  const result = await fetchOllamaStream(url, {}, (piece) => pieces.push(piece), { firstPieceMs: 200, pieceGapMs: 300 });
+  assert.equal(result.ok, true, `途中で切れた（${result.reason}）`);
   assert.deepEqual(pieces, ["1", "2", "3", "4", "5", "6"]);
 });
 
-test("fetchOllamaStream: 断られたら http_error、つながらなければ connection_refused（時間切れにしない）", async (t) => {
-  const url = await startServer(t, (req, res) => {
+test("fetchOllamaStream: 断られたら http_error、つながらなければ connection_refused（時間切れにしない）", async (testContext) => {
+  const url = await startServer(testContext, (req, res) => {
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "model 'x' not found" }));
   });
-  const waits = { firstPieceMs: 3000, pieceGapMs: 3000 };
-  assert.deepEqual(await fetchOllamaStream(url, {}, () => {}, waits), { ok: false, reason: "http_error", status: 404 });
+  const timeLimits = { firstPieceMs: 3000, pieceGapMs: 3000 };
+  assert.deepEqual(await fetchOllamaStream(url, {}, () => {}, timeLimits), { ok: false, reason: "http_error", status: 404 });
 
-  const refused = await fetchOllamaStream(await closedUrl(), {}, () => {}, waits);
+  const refused = await fetchOllamaStream(await makeClosedUrl(), {}, () => {}, timeLimits);
   assert.equal(refused.ok, false);
   assert.equal(refused.reason, "connection_refused");
 });
 
-test("fetchOllamaStream: 待つ長さを渡さなければ、時間切れを付けない", async (t) => {
-  const url = await startServer(t, (req, res) => {
+test("fetchOllamaStream: 待つ長さを渡さなければ、時間切れを付けない", async (testContext) => {
+  const url = await startServer(testContext, (req, res) => {
     res.writeHead(200, { "Content-Type": "application/x-ndjson" });
     setTimeout(() => res.end(pieceLine("ゆっくり") + doneLine), 300);
   });
-  const res = await fetchOllamaStream(url, {}, () => {});
-  assert.equal(res.ok, true);
-  assert.equal(res.data.message.content, "ゆっくり");
+  const result = await fetchOllamaStream(url, {}, () => {});
+  assert.equal(result.ok, true);
+  assert.equal(result.data.message.content, "ゆっくり");
 });
 
 // -----------------------------------------
-// かけらを送るチャンネル名（レビューの E4）
+// かけらを送るチャンネル名
 // preload.js は sandbox で動き、この部品を require できないので、同じ文字を書いている
 // -----------------------------------------
 test("STREAM_PIECE_CHANNEL: main/relay-ipc.js が送る名前と、preload.js が受け取る名前が同じ", () => {
-  const read = (name) => fs.readFileSync(path.join(__dirname, "..", name), "utf8");
-  const preload = read("preload.js");
-  const relay = read("main/relay-ipc.js");
+  const preload = readAppFile("preload.js");
+  const relayIpc = readAppFile("main/relay-ipc.js");
 
   const match = preload.match(/^const STREAM_PIECE_CHANNEL = "([^"]+)";/m);
   assert.ok(match, "preload.js の STREAM_PIECE_CHANNEL が見つからない");
@@ -295,6 +262,6 @@ test("STREAM_PIECE_CHANNEL: main/relay-ipc.js が送る名前と、preload.js �
   assert.match(preload, /ipcRenderer\.removeListener\(STREAM_PIECE_CHANNEL,/);
 
   // relay-ipc.js は、この部品の名前で送る
-  assert.match(relay, /const \{[^}]*\bSTREAM_PIECE_CHANNEL\b[^}]*\} = require\("\.\/ollama-relay"\);/);
-  assert.match(relay, /sender\.send\(STREAM_PIECE_CHANNEL, requestId, piece\)/);
+  assert.match(relayIpc, /const \{[^}]*\bSTREAM_PIECE_CHANNEL\b[^}]*\} = require\("\.\/ollama-relay"\);/);
+  assert.match(relayIpc, /sender\.send\(STREAM_PIECE_CHANNEL, requestId, piece\)/);
 });
