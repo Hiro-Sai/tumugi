@@ -2,7 +2,7 @@
 // js/chat/connections.js
 // 起動のときの確かめ：Ollama・使うモデル・VOICEVOX を確かめて、足りないものを会話の欄に知らせる。
 //   - 入力は止めない（Ollama を起動したり、モデルを入れたりすれば、アプリを開き直さなくても次の発言から話せるため）
-//   - VOICEVOX は待たない。アプリ（main.js）が音声エンジンを起動している途中なら、先に会話を始め、
+//   - VOICEVOX は待たない。アプリ（main/voicevox-engine.js）が音声エンジンを起動している途中なら、先に会話を始め、
 //     準備ができたら声を使い始める。起動できなかったときは、分かった時点で知らせる（js/chat/voice.js の onVoicevoxSettled）
 // =========================================
 import * as Messages from "./messages.js";
@@ -33,7 +33,7 @@ export async function checkConnections() {
   });
   showOllamaProblems(ollamaRes);
 
-  // VOICEVOX の音声エンジンはアプリ（main.js）が起動する。答えないときは、起動の途中かもしれないので、待たずに先へ進む
+  // VOICEVOX の音声エンジンはアプリ（main/voicevox-engine.js）が起動する。答えないときは、起動の途中かもしれないので、待たずに先へ進む
   const voicevoxRes = await window.electronAPI.netVoicevox({
     path: "/version",
     method: "GET",

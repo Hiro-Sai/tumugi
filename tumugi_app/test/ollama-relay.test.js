@@ -1,6 +1,6 @@
 // =========================================
 // test/ollama-relay.test.js
-// ollama-relay.js の単体テスト（実行：npm test）
+// main/ollama-relay.js の単体テスト（実行：npm test）
 // 返事の読み取り（readOllamaStream）と、かけらを送るチャンネル名のテストは、レビューの E4。
 // 返事を少しずつ頼むとき（fetchOllamaStream）の時間切れ（レビューの E2）は、
 // テストの中で 127.0.0.1 に小さなサーバーを立てて、本当に起こして確かめる。
@@ -15,7 +15,7 @@ const path   = require("path");
 const {
   CPU_ONLY_OPTIONS, STREAM_PIECE_CHANNEL,
   withRelayOptions, createLineSplitter, readOllamaStream, fetchOllamaStream,
-} = require("../ollama-relay");
+} = require("../main/ollama-relay");
 
 // -----------------------------------------
 // withRelayOptions
@@ -283,10 +283,10 @@ test("fetchOllamaStream: 待つ長さを渡さなければ、時間切れを付�
 // かけらを送るチャンネル名（レビューの E4）
 // preload.js は sandbox で動き、この部品を require できないので、同じ文字を書いている
 // -----------------------------------------
-test("STREAM_PIECE_CHANNEL: main.js が送る名前と、preload.js が受け取る名前が同じ", () => {
+test("STREAM_PIECE_CHANNEL: main/relay-ipc.js が送る名前と、preload.js が受け取る名前が同じ", () => {
   const read = (name) => fs.readFileSync(path.join(__dirname, "..", name), "utf8");
   const preload = read("preload.js");
-  const main = read("main.js");
+  const relay = read("main/relay-ipc.js");
 
   const match = preload.match(/^const STREAM_PIECE_CHANNEL = "([^"]+)";/m);
   assert.ok(match, "preload.js の STREAM_PIECE_CHANNEL が見つからない");
@@ -294,7 +294,7 @@ test("STREAM_PIECE_CHANNEL: main.js が送る名前と、preload.js が受け取
   assert.match(preload, /ipcRenderer\.on\(STREAM_PIECE_CHANNEL,/);
   assert.match(preload, /ipcRenderer\.removeListener\(STREAM_PIECE_CHANNEL,/);
 
-  // main.js は、この部品の名前で送る
-  assert.match(main, /const \{[^}]*\bSTREAM_PIECE_CHANNEL\b[^}]*\} = require\("\.\/ollama-relay"\);/);
-  assert.match(main, /event\.sender\.send\(STREAM_PIECE_CHANNEL, requestId, piece\)/);
+  // relay-ipc.js は、この部品の名前で送る
+  assert.match(relay, /const \{[^}]*\bSTREAM_PIECE_CHANNEL\b[^}]*\} = require\("\.\/ollama-relay"\);/);
+  assert.match(relay, /sender\.send\(STREAM_PIECE_CHANNEL, requestId, piece\)/);
 });

@@ -1,6 +1,6 @@
 // =========================================
 // test/net-policy.test.js
-// net-policy.js の単体テスト（実行：npm test）
+// main/net-policy.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
@@ -9,7 +9,7 @@ const os     = require("os");
 const path   = require("path");
 const { pathToFileURL } = require("url");
 
-const { buildRelayUrl, isLocalRequestUrl, isAllowedNavigation, isAllowedOllamaModel } = require("../net-policy");
+const { buildRelayUrl, isLocalRequestUrl, isAllowedNavigation, isAllowedOllamaModel } = require("../main/net-policy");
 
 // どれも null（拒否）になることを確かめる
 function assertRejected(cases) {

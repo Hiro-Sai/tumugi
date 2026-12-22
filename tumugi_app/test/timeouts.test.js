@@ -1,37 +1,31 @@
 // =========================================
 // test/timeouts.test.js
 // 時間切れ（レビューの E2）のつなぎのテスト（実行：npm test）
-// 画面のコード（js/ の下）は Electron の画面の中でしか動かず、main.js も Electron がないと動かないため、
+// 画面のコード（js/ の下）は Electron の画面の中でしか動かず、main 側の中継（main/relay-ipc.js）も Electron がないと動かないため、
 // ソースの文字で、次のことを見る：
 //   - 画面が待つ呼び出し（安全の判定・返事・起動のときの確かめ・声の作成）は、待つ長さを付けて頼む
 //   - 裏の呼び出し（整え・記憶の抽出・要約・ログイン画面の先読み）は、長さを付けない（今のまま、Node の fetch の既定）
 //   - 判定が時間切れなら返事を頼まずに知らせ、声が時間切れなら、その返事の残りは声を作らない（ユーザーが選んだ）
-//   - main.js は、受け取った長さを readTimeoutMs で確かめてから部品に渡し、API サーバーへの中継には付けない
+//   - main 側は、受け取った長さを readTimeoutMs で確かめてから部品に渡し、API サーバーへの中継には付けない
 // 時間切れそのものの動きは、test/safe-fetch.test.js と test/ollama-relay.test.js が確かめる。
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
 
-const { readAppFile, findFunction, enclosingFunction } = require("../test-helpers/source-code");
-
-const main = readAppFile("main.js");
+const { readAppFile, listAppFiles, findFunction } = require("../test-helpers/source-code");
 
 // 画面の上の段の関数の中身（js/ の下のどのファイルにあっても、名前で探す）
 const screenFunction = (name) => findFunction(name).source;
 
-// main.js の上の段の関数の中身（findFunction は js/ の下を探すので、main.js は定義の位置から取り出す）
-function mainFunction(name) {
-  const start = main.search(new RegExp(`^(?:async )?function ${name}\\(`, "m"));
-  assert.ok(start >= 0, `${name} が見つからない`);
-  return enclosingFunction(main, start);
-}
+// main 側の上の段の関数の中身（main/ の下のどのファイルにあっても、名前で探す）
+const mainFunction = (name) => findFunction(name, "main").source;
 
-// main.js の IPC の受け口（handleIpc("name", から、行の頭の }); まで）
-function ipcHandler(name) {
-  const start = main.indexOf(`handleIpc("${name}",`);
-  assert.ok(start >= 0, `${name} の受け口が見つからない`);
-  return main.slice(start, main.indexOf("\n});", start) + 4);
+// 中継の IPC の受け口が呼ぶ関数の中身（handleIpc("channel", (event, …) => 関数(…)); の形で登録している）
+function ipcHandler(channel) {
+  const entry = readAppFile("main/relay-ipc.js").match(new RegExp(`handleIpc\\("${channel}", \\(event[^)]*\\) => (\\w+)\\(`));
+  assert.ok(entry, `${channel} の受け口が見つからない`);
+  return mainFunction(entry[1]);
 }
 
 const count = (text, pattern) => (text.match(pattern) || []).length;
@@ -85,7 +79,7 @@ test("画面：判定が時間切れなら返事を頼まずに知らせ、声�
   assert.match(parts, /nextSynthesis = hasVoiceTimedOut \? null : Voice\.synthesizeVoiceSafe\(/);
 });
 
-test("main.js：受け取った長さを readTimeoutMs で確かめてから部品に渡し、API サーバーへの中継には付けない", () => {
+test("main 側：受け取った長さを readTimeoutMs で確かめてから部品に渡し、API サーバーへの中継には付けない", () => {
   assert.match(ipcHandler("net:ollamaRequest"), /timeoutMs:\s*readTimeoutMs\(timeoutMs\)/);
   assert.match(ipcHandler("net:voicevoxRequest"), /timeoutMs:\s*readTimeoutMs\(timeoutMs\)/);
 
@@ -99,10 +93,14 @@ test("main.js：受け取った長さを readTimeoutMs で確かめてから部�
   assert.match(server, /return safeFetch\(/);
   assert.doesNotMatch(server, /timeoutMs/);
 
-  // 中継は部品（safe-fetch.js・ollama-relay.js）を通す。main.js に、時間切れのない古い形を残していない
-  assert.doesNotMatch(main, /^(?:async )?function (?:safeFetch|readOllamaStream)\(/m);
-  // main.js で直に fetch するのは、VOICEVOX の起動の確かめ（自分で1.5秒の時間切れを付けている）だけ
-  const directFetches = main.match(/await fetch\([^\n]*/g) || [];
-  assert.equal(directFetches.length, 1, "main.js で、部品を通さずに fetch している所がある");
+  // 中継は部品（main/safe-fetch.js・main/ollama-relay.js）を通す。同じ名前で、時間切れのない形をほかに作っていない（2つあれば、findFunction が落ちる）
+  assert.equal(findFunction("safeFetch", "main").file, "main/safe-fetch.js");
+  assert.equal(findFunction("readOllamaStream", "main").file, "main/ollama-relay.js");
+  // main 側で、部品を通さずに直に fetch するのは、VOICEVOX の起動の確かめ（自分で1.5秒の時間切れを付けている）だけ
+  const parts = ["main/safe-fetch.js", "main/ollama-relay.js"];
+  const directFetches = ["main.js", ...listAppFiles("main")]
+    .filter((file) => !parts.includes(file))
+    .flatMap((file) => readAppFile(file).match(/await fetch\([^\n]*/g) || []);
+  assert.equal(directFetches.length, 1, "main 側で、部品を通さずに fetch している所がある");
   assert.match(directFetches[0], /signal: AbortSignal\.timeout\(/);
 });

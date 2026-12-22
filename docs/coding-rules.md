@@ -34,7 +34,9 @@
 ### main 側とテスト
 
 - main 側（Electron の main プロセス）とテスト（`tumugi_app/test/`・`tests/server/`）は、CommonJS（`require`）で書きます。
-- main 側のファイルを足したり移したりしたら、`package.json` の `build.files` も直します。配る形に入れ忘れると、開発では動くのに、配った形だけが動かなくなるためです（`test/build-config.test.js` が見ます）。
+- main 側の部品は、`tumugi_app/main/` に置きます。`tumugi_app/` の直下に置くのは、入り口の `main.js` と、画面の側で動く `preload.js` だけです。
+- `main/` のファイルは、読み込んだだけでは IPC を登録しません。登録は `registerStoreIpc` のような関数にして、`main.js` が呼びます。アプリが何を受け付けるかを、入り口からたどれるようにするためです。
+- `main/`・`js/`・`css/`・`images/` の外にファイルを足したら、`package.json` の `build.files` も直します。配る形に入れ忘れると、開発では動くのに、配った形だけが動かなくなるためです（`test/build-config.test.js` が見ます）。
 
 ## 3. モジュール（画面の JS の import と export）
 

@@ -12,15 +12,21 @@ const fs     = require("fs");
 const path   = require("path");
 const { builtinModules } = require("module");
 
+const { listAppFiles } = require("../test-helpers/source-code");
+
 const appDir = path.join(__dirname, "..");
 const pkg    = JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8"));
 const files  = pkg.build.files;
 
 // パターン（! で始まる除外や、* などを含むもの）でない、ファイルそのものの名前
 const plainFiles = files.filter((entry) => !entry.startsWith("!") && !/[*?{}[\]]/.test(entry));
-// 自作のモジュール（アプリのフォルダの直下の .js。今は、1つずつ名前で書いている）
-const ownModules = plainFiles.filter((entry) => entry.endsWith(".js"));
+// 自作のモジュール（1つずつ名前で書いた直下の .js と、main/ の中の .js）
+const ownModules = [...plainFiles.filter((entry) => entry.endsWith(".js")), ...listAppFiles("main")];
 const readSource = (name) => fs.readFileSync(path.join(appDir, name), "utf8");
+
+// build.files に入っているか（名前がそのまま書いてあるか、「フォルダ/**」と書いたフォルダの中か）
+const isPacked = (name) => files.some((entry) =>
+  entry === name || (entry.endsWith("/**") && name.startsWith(entry.slice(0, -2))));
 
 // require("…") で読む名前を、すべて取り出す
 function requiredNames(source) {
@@ -35,23 +41,24 @@ test("build.files: 書いたファイルと、Windows のアイコンが、す�
 });
 
 test("build.files: 自作のモジュールが読むファイル・preload・開く HTML が、すべて入っている", () => {
-  // モジュールどうしの読み込み（ipc-guard.js → net-policy.js など）も含める
+  // モジュールどうしの読み込み（main/ipc-guard.js → main/net-policy.js など）も含める
   const local = ownModules.flatMap((name) =>
     requiredNames(readSource(name))
-      .filter((req) => req.startsWith("./"))
-      .map((req) => path.posix.normalize(req).replace(/(\.js)?$/, ".js"))
+      .filter((req) => req.startsWith("."))
+      .map((req) => path.posix.join(path.posix.dirname(name), req).replace(/(\.js)?$/, ".js"))
   );
-  const mainSource = readSource("main.js");
-  const preloads = [...mainSource.matchAll(/preload: path\.join\(__dirname, "([^"]+)"\)/g)].map((m) => m[1]);
-  const pages    = [...mainSource.matchAll(/loadFile\("([^"]+)"\)/g)].map((m) => m[1]);
+  const ownSource = ownModules.map(readSource).join("\n");
+  const preloads = [...ownSource.matchAll(/preload: path\.join\(APP_DIR, "([^"]+)"\)/g)].map((m) => m[1]);
+  const pages    = [...ownSource.matchAll(/loadFile\("([^"]+)"\)/g)].map((m) => m[1]);
 
-  // main.js の書き方が変わって、1つも拾えないまま通るのを防ぐ
+  // main 側の書き方が変わって、1つも拾えないまま通るのを防ぐ
   assert.ok(local.length >= 5, `自作のモジュールの読み込みが ${local.length} 個しか見つからない`);
-  assert.ok(preloads.includes("preload.js"), "main.js の preload が見つからない");
+  assert.ok(preloads.includes("preload.js"), "preload を読む所が見つからない");
   assert.ok(pages.length >= 3, `開く HTML が ${pages.length} 個しか見つからない`);
 
-  for (const name of new Set([...local, ...preloads, ...pages])) {
-    assert.ok(files.includes(name), `${name} が build.files にない`);
+  for (const name of new Set([...ownModules, ...local, ...preloads, ...pages])) {
+    assert.ok(isPacked(name), `${name} が build.files にない`);
+    assert.ok(fs.existsSync(path.join(appDir, name)), `${name} がない`);
   }
 });
 
@@ -72,7 +79,7 @@ test("build.files: node_modules を除かず、動いているときに読むパ
       .matchAll(/node_modules\/((?:@[^/]+\/)?[^/]+)\//g)].map((m) => m[1]));
 
   // 今は electron-store とフォントのはず（拾えていることも確かめる）
-  assert.ok(fromModules.includes("electron-store"), "main.js の electron-store が見つからない");
+  assert.ok(fromModules.includes("electron-store"), "electron-store を読む所が見つからない");
   assert.ok(fromCss.includes("@fontsource/biz-udpgothic"), "css のフォントが見つからない");
   for (const name of new Set([...fromModules, ...fromCss])) {
     assert.ok(pkg.dependencies?.[name], `${name} が dependencies にない`);

@@ -55,16 +55,16 @@ test("needsDaySeparator: 最初の発言と、日が変わったときだけ tru
 });
 
 test("statusText: 話している・考えている・聞いている（両方 true なら話している）", () => {
-  assert.equal(statusText({ busy: false, speaking: false }), "話を聞いています");
-  assert.equal(statusText({ busy: true, speaking: false }), "考えています");
-  assert.equal(statusText({ busy: false, speaking: true }), "話しています");
-  assert.equal(statusText({ busy: true, speaking: true }), "話しています");
+  assert.equal(statusText({ isBusy: false, isSpeaking: false }), "話を聞いています");
+  assert.equal(statusText({ isBusy: true, isSpeaking: false }), "考えています");
+  assert.equal(statusText({ isBusy: false, isSpeaking: true }), "話しています");
+  assert.equal(statusText({ isBusy: true, isSpeaking: true }), "話しています");
 });
 
 test("statusText: ログインの期限が切れたら、ログインを待っている（話しているあいだは、話している）", () => {
-  assert.equal(statusText({ busy: false, speaking: false, expired: true }), "ログインを待っています");
-  assert.equal(statusText({ busy: true, speaking: false, expired: true }), "ログインを待っています");
-  assert.equal(statusText({ busy: false, speaking: true, expired: true }), "話しています");
+  assert.equal(statusText({ isBusy: false, isSpeaking: false, isSessionExpired: true }), "ログインを待っています");
+  assert.equal(statusText({ isBusy: true, isSpeaking: false, isSessionExpired: true }), "ログインを待っています");
+  assert.equal(statusText({ isBusy: false, isSpeaking: true, isSessionExpired: true }), "話しています");
 });
 
 test("STARTERS: 4つあり、label と text が空でなく、書き換えられない", () => {

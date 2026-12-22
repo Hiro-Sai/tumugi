@@ -1,6 +1,6 @@
 // =========================================
 // js/admin/employee-rules.js
-// 管理者ダッシュボードの「社員の管理」で使う、画面に依存しない判定。
+// 管理者画面の「社員の管理」で使う、画面に触らない判定。
 //   - 登録・編集フォームの入力の確かめ
 //   - 一覧の並べ方と検索
 //   - 在籍の管理者の数と、その社員に対して今できる操作
@@ -9,7 +9,7 @@
 //
 // ここは「送る前に理由を出す」「押せない操作を最初から押せなくする」ための確かめ。
 // 最終的に確かめるのはサーバー（tumugi_server/api/admin_employee_*.php）で、ここを省くためのものではない。
-//   - 文字数は、絵文字なども1文字と数える（サーバーは mb_strlen）
+// 文字数は、絵文字なども1文字と数える（サーバーは mb_strlen で数える）。
 // =========================================
 
 // 社員IDに使える文字と長さ。名前・部署の最大文字数
@@ -17,13 +17,14 @@ export const CODE_PATTERN   = /^[A-Za-z0-9_-]{1,20}$/;
 export const TEXT_MAX_CHARS = 50;
 
 // 登録できない社員ID（大文字・小文字を問わない）。
-// 操作の記録（admin_audit_logs）では、管理者を作る道具の操作を admin_code = "CLI" で残す。
-// 同じ社員IDの社員がいると、記録の上で道具の操作と見分けがつかなくなるため。
+// 操作の記録（admin_audit_logs）では、管理者を作る道具（tumugi_server/tools/admin_setup.php）の
+// 操作を admin_code = "CLI" で残す。同じ社員IDの社員がいると、記録の上で道具の操作と
+// 見分けがつかなくなるため。
 const RESERVED_CODE = "cli";
-const MSG_RESERVED_CODE = "社員ID「CLI」は、管理者を作る道具の記録に使うため、登録できません";
+const RESERVED_CODE_MESSAGE = "社員ID「CLI」は、管理者を作る道具の記録に使うため、登録できません";
 
 // 前後の空白（全角スペースを含む）を除いた文字列にする
-function clean(value) {
+function trimmedText(value) {
   return String(value ?? "").trim();
 }
 
@@ -32,17 +33,21 @@ function charLength(text) {
   return Array.from(text).length;
 }
 
+// -----------------------------------------
+// 登録・編集フォームの確かめ
+// -----------------------------------------
+
 // 確かめる順は 社員ID（形 → 使えない社員ID）→ 名前 → 部署。最初に当てはまったものだけを返す。
 // 編集のとき（isNew が false）は、社員IDを変えられないので確かめない。
 export function validateEmployeeForm({ code, name, department, isNew } = {}) {
-  const values = { code: clean(code), name: clean(name), department: clean(department) };
+  const values = { code: trimmedText(code), name: trimmedText(name), department: trimmedText(department) };
 
   if (isNew !== false) {
     if (!CODE_PATTERN.test(values.code)) {
       return { ok: false, message: "社員IDは英数字・-・_ の1〜20文字にしてください" };
     }
     if (values.code.toLowerCase() === RESERVED_CODE) {
-      return { ok: false, message: MSG_RESERVED_CODE };
+      return { ok: false, message: RESERVED_CODE_MESSAGE };
     }
   }
 
@@ -57,51 +62,60 @@ export function validateEmployeeForm({ code, name, department, isNew } = {}) {
   return { ok: true, values };
 }
 
+// -----------------------------------------
+// 一覧の並べ方と検索
+// -----------------------------------------
+
 // 在籍が先、そのあと退職。それぞれ社員IDの昇順（文字コード順）。元の配列は変えない
-export function sortEmployees(list) {
-  const rank = (e) => (e.is_active ? 0 : 1);
-  return [...list].sort((a, b) => {
-    if (rank(a) !== rank(b)) return rank(a) - rank(b);
-    if (a.employee_code < b.employee_code) return -1;
-    if (a.employee_code > b.employee_code) return 1;
+export function sortEmployees(employees) {
+  const rank = (employee) => (employee.is_active ? 0 : 1);
+  return [...employees].sort((first, second) => {
+    if (rank(first) !== rank(second)) return rank(first) - rank(second);
+    if (first.employee_code < second.employee_code) return -1;
+    if (first.employee_code > second.employee_code) return 1;
     return 0;
   });
 }
 
 // 社員IDか名前の一部が当たる社員だけにする（大文字と小文字は区別しない）。空なら全員
-export function filterEmployees(list, query) {
-  const q = clean(query).toLowerCase();
-  if (q === "") return [...list];
-  return list.filter((e) =>
-    String(e.employee_code ?? "").toLowerCase().includes(q) ||
-    String(e.display_name ?? "").toLowerCase().includes(q)
+export function filterEmployees(employees, query) {
+  const keyword = trimmedText(query).toLowerCase();
+  if (keyword === "") return [...employees];
+  return employees.filter((employee) =>
+    String(employee.employee_code ?? "").toLowerCase().includes(keyword) ||
+    String(employee.display_name ?? "").toLowerCase().includes(keyword)
   );
 }
 
+// -----------------------------------------
+// 管理者の数と、できる操作
+// -----------------------------------------
+
 // 在籍の管理者の人数（退職の管理者は数えない）
-export function countActiveAdmins(list) {
-  return list.filter((e) => e.is_active && e.is_admin).length;
+export function countActiveAdmins(employees) {
+  return employees.filter((employee) => employee.is_active && employee.is_admin).length;
 }
 
-// その社員に対して、今できる操作。すべて真偽値で返す。
+// その社員に対して、今できる操作。isSelf（自分自身か）と、can で始まる5つ（その操作が今できるか）を返す。すべて真偽値。
 // 「最後の在籍の管理者」を退職にしたり管理者から外したりできないのは、管理者がいなくなるのを防ぐため。
-// （サーバーも同じ守りを持つ。2人の管理者が同時に相手を外すような操作は、サーバーが止める）
+// サーバーも同じ守りを持つ（tumugi_server/includes/employee_admin.php）。
+// 2人の管理者が同時に相手を外すような操作は、サーバーが止める。
 export function allowedActions(target, selfCode, activeAdminCount) {
   const isSelf = target.employee_code === selfCode;
-  const active = Boolean(target.is_active);
-  const isLastActiveAdmin = active && Boolean(target.is_admin) && activeAdminCount <= 1;
+  const isActive = Boolean(target.is_active);
+  const isLastActiveAdmin = isActive && Boolean(target.is_admin) && activeAdminCount <= 1;
 
   return {
     isSelf,
-    reset:      active && !isSelf,
-    deactivate: active && !isSelf && !isLastActiveAdmin,
-    reactivate: !active,
-    remove:     !active,
-    unsetAdmin: !isSelf && !isLastActiveAdmin,
+    canReset:      isActive && !isSelf,
+    canDeactivate: isActive && !isSelf && !isLastActiveAdmin,
+    canReactivate: !isActive,
+    canRemove:     !isActive,
+    canUnsetAdmin: !isSelf && !isLastActiveAdmin,
   };
 }
 
 // 消すのは、削除の確認欄に社員IDを正しく打ち込んだときだけ（前後の空白は無視する）
-export function canConfirmDelete(target, typed) {
-  return String(typed ?? "").trim() === target.employee_code;
+export function canConfirmDelete(target, typedCode) {
+  return trimmedText(typedCode) === target.employee_code;
 }

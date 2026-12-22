@@ -140,7 +140,7 @@ function recordReply(conversation, userText, reply, facts) {
 // 戻り値は { content: 最後に届いた全文, data: 最後の行（語数と時間つき） }。
 // Ollama につながらないときなどは例外を投げる（err.reason と err.status 付き。モデルがないときは status が 404）。
 // 決めた長さ（最初のかけらまで・かけらのあいだ。Ollama.TIMEOUTS）のうちに届かないときも、例外を投げる（err.reason が "timeout"）。
-// stream は main.js が付けるので、body には書かない
+// stream は main 側（main/relay-ipc.js の relayOllamaStream）が付けるので、body には書かない
 async function requestReply(messages, onLine) {
   const startedAt = performance.now();
   const ollamaRes = await window.electronAPI.netOllamaStream({

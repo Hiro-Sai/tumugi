@@ -7,9 +7,9 @@ rem   日本語より前の2行目に置いている）
 rem 展示用の起動ファイル。ダブルクリックすると、サーバー（Docker）と Ollama を立ち上げ、
 rem デモデータを作り直してから、アプリを展示モードで開く。
 rem   - 展示モード：記憶をディスクに保存せずログアウトで消す。感情ログ送信の同意もログアウトのたびに消す
-rem     （tumugi_app/main.js の EXHIBIT_MODE）。
+rem     （tumugi_app/main/exhibit-mode.js）。
 rem   - デモデータの作り直しで、それまでの感情ログ（前の日の来場者の分も含む）はすべて消える。
-rem   - VOICEVOX は、アプリが起動時に自分で立ち上げる（tumugi_app/main.js の startVoicevoxIfNeeded）。
+rem   - VOICEVOX は、アプリが起動時に自分で立ち上げる（tumugi_app/main/voicevox-engine.js）。
 rem 下の2つのパスは、この PC に合わせてある。別の PC で使うときは直すこと。
 rem =========================================
 setlocal

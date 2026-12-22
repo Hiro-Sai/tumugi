@@ -1,12 +1,12 @@
 // =========================================
 // js/shared/html.js
-// 共通ユーティリティ（HTMLエスケープ等）
-// js/chat/memory-dialog.js / js/admin/page.js の両方から使う
+// 値を innerHTML に入れる前に通す、HTML のエスケープ（会話の画面の記憶の窓と、管理者の画面が使う）。
 // =========================================
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return "";
-  return String(str)
+export function escapeHtml(text) {
+  if (text === null || text === undefined) return "";
+  // & を最初に置きかえる。あとで置きかえた &lt; などの & を、もう一度置きかえないため。
+  return String(text)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

@@ -42,9 +42,9 @@ export function updateFace() {
   const avatar = document.getElementById("avatar");
   const imageKind = LipSync.faceImageState({
     emotion:      state.emotion,
-    blinking:     state.isBlinking,
-    speaking:     Status.isSpeaking(),
-    mouthOpen:    state.isMouthOpen,
+    isBlinking:   state.isBlinking,
+    isSpeaking:   Status.isSpeaking(),
+    isMouthOpen:  state.isMouthOpen,
     hasTalkImage: talkImageReady[state.emotion] === true,
   });
   avatar.src = `images/${state.emotion}_${imageKind}.png`;

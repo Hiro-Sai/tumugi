@@ -38,7 +38,7 @@ document.addEventListener("click", MemoryDialog.onMemoryListClick);
 
 // -----------------------------------------
 // 管理者ボタン
-// 出すのは管理者のときだけ。is_admin は、ログインのときに login.php が返したもの（js/login/page.js が残し、Auth.getStoredIsAdmin で読む）。
+// 出すのは管理者のときだけ。is_admin は、ログインのときに login.php が返したもの（js/shared/auth.js の saveAuth が残し、Auth.getStoredIsAdmin で読む）。
 // これは見た目だけで、本当に管理者かは、管理の画面が呼ぶ API（dashboard_data.php など）が DB で確かめる。
 // -----------------------------------------
 

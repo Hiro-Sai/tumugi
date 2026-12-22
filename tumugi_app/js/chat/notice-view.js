@@ -12,10 +12,10 @@ const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[ T]/;
 // 形が違えば ""
 export function noticeDateLabel(createdAt) {
   if (typeof createdAt !== "string") return "";
-  const m = DATE_PATTERN.exec(createdAt);
-  if (!m) return "";
-  const month = Number(m[2]);
-  const day   = Number(m[3]);
+  const match = DATE_PATTERN.exec(createdAt);
+  if (!match) return "";
+  const month = Number(match[2]);
+  const day   = Number(match[3]);
   if (month < 1 || month > 12 || day < 1 || day > 31) return "";
   return `${month}月${day}日`;
 }
@@ -27,16 +27,16 @@ function newGradLabel(value) {
 
 // 知らせ1件の文。知らない kind は、変更があったことだけを伝える
 export function noticeText(notice) {
-  const n = notice || {};
-  const date = noticeDateLabel(n.created_at);
-  switch (n.kind) {
+  const fields = notice || {};
+  const date = noticeDateLabel(fields.created_at);
+  switch (fields.kind) {
     case "department":
-      return `${date}に、部署が「${n.old_value ?? ""}」から「${n.new_value ?? ""}」に変更されました。`;
+      return `${date}に、部署が「${fields.old_value ?? ""}」から「${fields.new_value ?? ""}」に変更されました。`;
     case "new_grad":
-      return `${date}に、新卒の区分が「${newGradLabel(n.old_value)}」から「${newGradLabel(n.new_value)}」に変更されました。`;
+      return `${date}に、新卒の区分が「${newGradLabel(fields.old_value)}」から「${newGradLabel(fields.new_value)}」に変更されました。`;
     case "admin":
-      // new が "1" なら付与、それ以外は外された
-      return String(n.new_value) === "1"
+      // new_value が "1" なら付与、それ以外は外された
+      return String(fields.new_value) === "1"
         ? `${date}に、管理者の権限が付与されました。`
         : `${date}に、管理者の権限が外されました。`;
     case "reactivated":

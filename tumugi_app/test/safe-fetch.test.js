@@ -1,6 +1,6 @@
 // =========================================
 // test/safe-fetch.test.js
-// safe-fetch.js の単体テスト（実行：npm test）
+// main/safe-fetch.js の単体テスト（実行：npm test）
 // 時間切れ（レビューの E2）は、テストの中で 127.0.0.1 に小さなサーバーを立てて、本当に起こして確かめる。
 // main.js から移した safeFetch の、今までの答え方（成功・http_error・つながらない・読めない JSON など）も確かめる。
 // =========================================
@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
 const http   = require("node:http");
 const { inspect } = require("node:util");
 
-const { MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, readTimeoutMs, safeFetch } = require("../safe-fetch");
+const { MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, readTimeoutMs, safeFetch } = require("../main/safe-fetch");
 
 // テストの中だけで、127.0.0.1 に小さなサーバーを立てる。handler(req, res) が答え方を決める。
 // 答えないつなぎも残さないように、テストが終わったら、すべてのつなぎを切ってから閉じる

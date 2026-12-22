@@ -1,7 +1,7 @@
 // =========================================
 // js/chat/memory.js
 // つむぎが覚えている、本人についてのこと（記憶）：読み込み・保存と、会話からの抽出。
-//   - 社員ごとに、その人のパスワードから作った鍵で暗号化して保存する（main.js・memory-crypto.js）
+//   - 社員ごとに、その人のパスワードから作った鍵で暗号化して保存する（main/memory-ipc.js・main/memory-crypto.js）
 //   - 起動のときに loadMemoryFromStore で1回だけ読み込み、あとはここに置いた写しを使う
 //   - 記憶（userMemory）は置きかえるだけで、中を直接書きかえない。置きかえるたびに memoryRevision を1つ増やす
 //     （test/memory-extraction.test.js が確かめる）
@@ -16,7 +16,7 @@ const state = {
   // （飛ばしたときも空の記憶を保存するので、一度でも答えた社員は true になる）
   hasSavedMemory: false,
   // 前の記憶を読めなかったか（パスワードがリセットされた・ほかの PC で変えた・ファイルが壊れたなど。
-  // main.js の memory:get、扱いは memory-crypto.js の openMemoryRecord）。「はじめに」の窓で、もう一度聞く理由を出すのに使う
+  // main/memory-ipc.js の getMemory、扱いは main/memory-crypto.js の openMemoryRecord）。「はじめに」の窓で、もう一度聞く理由を出すのに使う
   isMemoryLost: false,
 };
 // 記憶が変わった回数。記憶を変える関数（loadMemoryFromStore・saveMemory・forgetAll）で1つ増やす。

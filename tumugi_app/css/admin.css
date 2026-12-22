@@ -65,9 +65,10 @@ body.page-admin {
 .page-admin .tag { display: inline-block; font-size: var(--fs-sub); line-height: 1.4; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--ground); white-space: nowrap; }
 .page-admin .tag.warn { border-color: var(--alert); color: var(--alert); background: var(--alert-pale); }
 
-/* 読み込み中・エラー */
+/* 読み込み中・エラー（エラーの下の「再読み込み」は、社員タブのボタン .emp-btn.sub を使う） */
 .page-admin .admin-loading, .page-admin .admin-error { text-align: center; color: var(--ink-sub); font-size: var(--fs-body); padding: 40px 0; }
 .page-admin .admin-error { color: var(--alert); }
+.page-admin .admin-error .emp-btn { margin-top: 10px; }
 
 /* ---- 社員タブ ---- */
 /* 白い面（一覧と、右の欄）。影は付けない */

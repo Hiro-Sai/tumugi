@@ -10,7 +10,7 @@ const ollama = require("../js/shared/ollama");
 const {
   DEFAULT_MODEL, NUM_CTX, TIMEOUTS, buildPrefillRequest, readTimings, hasModel, isModelMissing,
 } = ollama;
-const { readTimeoutMs } = require("../safe-fetch");
+const { readTimeoutMs } = require("../main/safe-fetch");
 
 // -----------------------------------------
 // 使うモデル（DEFAULT_MODEL だけで決める。PC に保存した値は読まない。レビューの C1）

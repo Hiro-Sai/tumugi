@@ -1,6 +1,6 @@
 // =========================================
 // test/ipc-guard.test.js
-// ipc-guard.js（IPC の入口の守り。レビューの B3・B9）の単体テスト（実行：npm test）
+// main/ipc-guard.js（IPC の入口の守り。レビューの B3・B9）の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
@@ -8,10 +8,10 @@ const assert = require("node:assert/strict");
 const path   = require("path");
 const { pathToFileURL } = require("url");
 
-const { STORE_KEYS, SESSION_KEYS, isAllowedStoreKey, isSessionKey, isTrustedSender } = require("../ipc-guard");
-const { readAppFile, listAppFiles } = require("../test-helpers/source-code");
+const { STORE_KEYS, SESSION_KEYS, isAllowedStoreKey, isSessionKey, isTrustedSender } = require("../main/ipc-guard");
+const { readAppFile, listAppFiles, findFunction } = require("../test-helpers/source-code");
 
-// main.js と同じく、アプリのフォルダ（このテストの1つ上）を使う。
+// main 側（main/app-dir.js）と同じく、アプリのフォルダ（このテストの1つ上）を使う。
 // このフォルダの名前に日本語が入っていても、正しく確かめられることも見る
 const appDir    = path.join(__dirname, "..");
 const toUrl     = (...parts) => pathToFileURL(path.join(...parts)).href;
@@ -169,10 +169,18 @@ test("SESSION_KEYS: 画面側のログインの情報のキー（AUTH_*_KEY）�
 });
 
 // -----------------------------------------
-// main.js（IPC の登録のしかた）
+// main 側（IPC の登録のしかた）
 // -----------------------------------------
-test("main.js: IPC は handleIpc・onIpc でだけ登録する（送り主の確かめを付け忘れないように）", () => {
-  const source = readAppFile("main.js");
+
+// main 側（main.js と main/ の中）をつないだソース。読めずに通るのを防ぐため、読んだファイルの数も確かめる
+function readMainSource() {
+  const files = ["main.js", ...listAppFiles("main")];
+  assert.ok(files.length >= 16, `main 側の JS が ${files.length} 個しか見つからない`);
+  return files.map(readAppFile).join("\n");
+}
+
+test("main 側: IPC は handleIpc・onIpc でだけ登録する（送り主の確かめを付け忘れないように）", () => {
+  const source = readMainSource();
   const count = (re) => (source.match(re) || []).length;
   // ipcMain を直接呼ぶのは、handleIpc・onIpc の中の1回ずつだけ
   assert.equal(count(/ipcMain\.handle\(/g), 1);
@@ -180,17 +188,19 @@ test("main.js: IPC は handleIpc・onIpc でだけ登録する（送り主の確
   assert.equal(count(/ipcMain\.(?:once|handleOnce|addListener|prependListener|prependOnceListener)\(/g), 0);
 });
 
-test("main.js: 保存の IPC の3つの入口は、どれもストアより先に isSessionKey を見る（ログインの情報をディスクに書かないように）", () => {
-  const source = readAppFile("main.js");
-  for (const channel of ["store:get", "store:set", "store:delete"]) {
-    const start = source.indexOf(`handleIpc("${channel}"`);
-    assert.ok(start >= 0, `${channel} の登録が見つからない`);
-    // 登録の終わり（行の頭の「});」）までを見る
-    const end = source.indexOf("\n});", start);
-    assert.ok(end > start, `${channel} の登録の終わりが見つからない`);
-    const handler = source.slice(start, end);
+test("main 側: 保存の IPC の3つの入口は、どれもストアより先に isSessionKey を見る（ログインの情報をディスクに書かないように）", () => {
+  const source = readMainSource();
+  // [チャンネル名, 受けたときに動く関数]
+  const entries = [
+    ["store:get",    "getStoreValue"],
+    ["store:set",    "setStoreValue"],
+    ["store:delete", "deleteStoreValue"],
+  ];
+  for (const [channel, name] of entries) {
+    assert.match(source, new RegExp(`handleIpc\\("${channel}", \\(event, ([a-z, ]+)\\) => ${name}\\(\\1\\)\\);`), `${channel} の登録が見つからない`);
+    const handler = findFunction(name, "main").source;
     const routed = handler.indexOf("isSessionKey(key)");
-    const toStore = handler.indexOf("storeTask(");
+    const toStore = handler.indexOf("runInStoreQueue(");
     assert.ok(routed >= 0, `${channel} が isSessionKey を見ていない`);
     assert.ok(toStore >= 0, `${channel} の、ストアの読み書きが見つからない`);
     assert.ok(routed < toStore, `${channel} は、ストアより先に isSessionKey を見る`);

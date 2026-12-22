@@ -1,12 +1,12 @@
 // =========================================
 // js/shared/ollama.js
-// Ollama の呼び出しの設定（モデル名・num_ctx・先読み用の body・時間の読み取り・待つ長さ）と、
-// 使うモデルが入っているかの確かめを1か所にまとめる。
+// Ollama を呼ぶときの決まりごと（モデル名・num_ctx・先読み用の body・待つ長さ）と、
+// 返事から時間を読み取る関数、使うモデルが入っているかの確かめを、1か所にまとめる。
 // 画面（import で読み込む）と、単体テスト（test/ollama.test.js）の両方から使う。
 //
-// 使うモデルは DEFAULT_MODEL だけで決める。以前は、PC（localStorage の tumugi_model）に保存した名前を先に使っていたが、
-// 書き換える画面がなく、古い名前が残ると使い続けてしまうため、読まなくした（2026-11-20、レビューの C1）。
-// モデルを変えるときは DEFAULT_MODEL をここで書き換えるか、将来の設定ファイル（レビューの D8）で上書きすること。
+// 使うモデルは DEFAULT_MODEL だけで決める。PC（localStorage）に保存した名前は読まない。
+// 書き換える画面がなく、古い名前が残ると使い続けてしまうため。
+// モデルを変えるときは、DEFAULT_MODEL をここで書き換える。
 //
 // /api/chat には必ず think: false を付ける。Gemma 4 は何も指定しないと
 // 「考えてから答える」モードで動き、考える部分だけで num_predict を使い切って
@@ -21,9 +21,9 @@
 export const DEFAULT_MODEL = "gemma4:e4b";
 export const NUM_CTX       = 8192;
 
-// 画面が Ollama を待つ長さ（ミリ秒。レビューの E2）。この長さのうちに答えないときは、知らせを出して入力を戻す。
+// 画面が Ollama を待つ長さ（ミリ秒）。この長さのうちに答えないときは、知らせを出して入力を戻す。
 // 裏の呼び出し（整え・記憶の抽出・要約）には付けない（入力を止めず、途中で切ると、作業とキャッシュがむだになるため）。
-// main.js（safe-fetch.js の readTimeoutMs）が受け付けるのは1秒〜5分の整数だけで、ほかの値では時間切れが付かない
+// main 側（main/safe-fetch.js の readTimeoutMs）が受け付けるのは1秒〜5分の整数だけで、ほかの値では時間切れが付かない
 // （test/ollama.test.js が確かめる）
 export const TIMEOUTS = Object.freeze({
   judgeMs:           180000, // 安全の判定（まとめて受け取る）。CPU だけの遅い PC の、ログインしてすぐの1回目（見込み1〜2分）も切らない長さ
@@ -46,20 +46,20 @@ export function buildPrefillRequest(model, messages) {
 
 // Ollama の応答から、読み込んだ語数と時間を取り出す。時間はナノ秒で届くので、ミリ秒の整数に直す
 export function readTimings(data) {
-  const d = data || {};
+  const response = data || {};
   return {
-    promptTokens: d.prompt_eval_count || 0,
-    promptMs:     Math.round((d.prompt_eval_duration || 0) / 1e6),
-    evalTokens:   d.eval_count || 0,
-    evalMs:       Math.round((d.eval_duration || 0) / 1e6),
+    promptTokens: response.prompt_eval_count || 0,
+    promptMs:     Math.round((response.prompt_eval_duration || 0) / 1e6),
+    evalTokens:   response.eval_count || 0,
+    evalMs:       Math.round((response.eval_duration || 0) / 1e6),
   };
 }
 
 // 時間の記録。確かめのために、語数と時間だけを出す（発言・返事・記憶の中身は出さない）
 export function logTimings(label, data, wallMs) {
-  const t = readTimings(data);
+  const timings = readTimings(data);
   console.log(
-    `[時間] ${label}：入力${t.promptTokens}語（処理${t.promptMs}ms）・出力${t.evalTokens}語（${t.evalMs}ms）・全体${wallMs}ms`
+    `[時間] ${label}：入力${timings.promptTokens}語（処理${timings.promptMs}ms）・出力${timings.evalTokens}語（${timings.evalMs}ms）・全体${wallMs}ms`
   );
 }
 
@@ -79,11 +79,11 @@ function normalizeModelName(name) {
 // 名前の前のほうが同じというだけでは「ある」にしない（gemma4:e2b しか入っていないのに、gemma4:e4b を「ある」にしないため）。
 // 答えが読めないときは false
 export function hasModel(tagsData, modelName) {
-  const want = normalizeModelName(modelName);
-  if (!want) return false;
+  const wantedName = normalizeModelName(modelName);
+  if (!wantedName) return false;
   const models = Array.isArray(tagsData?.models) ? tagsData.models : [];
-  return models.some((m) =>
-    normalizeModelName(m?.name) === want || normalizeModelName(m?.model) === want
+  return models.some((model) =>
+    normalizeModelName(model?.name) === wantedName || normalizeModelName(model?.model) === wantedName
   );
 }
 

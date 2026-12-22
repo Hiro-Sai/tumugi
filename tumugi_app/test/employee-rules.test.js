@@ -154,9 +154,9 @@ test("自分自身には、リセット・退職・管理者を外す操作が�
   const actions = allowedActions(me, "A001", 2);
 
   assert.equal(actions.isSelf, true);
-  assert.equal(actions.reset, false);
-  assert.equal(actions.deactivate, false);
-  assert.equal(actions.unsetAdmin, false);
+  assert.equal(actions.canReset, false);
+  assert.equal(actions.canDeactivate, false);
+  assert.equal(actions.canUnsetAdmin, false);
 
   // 自分ではない人は isSelf が偽
   assert.equal(allowedActions(emp("E001"), "A001", 2).isSelf, false);
@@ -167,31 +167,31 @@ test("在籍の管理者が1人だけのとき、その人を退職にしたり�
   const other = emp("A002", { is_admin: true });
 
   const onlyOne = allowedActions(other, "A001", 1);
-  assert.equal(onlyOne.deactivate, false);
-  assert.equal(onlyOne.unsetAdmin, false);
+  assert.equal(onlyOne.canDeactivate, false);
+  assert.equal(onlyOne.canUnsetAdmin, false);
   // パスワードのリセットは、管理者の数に関わらずできる
-  assert.equal(onlyOne.reset, true);
+  assert.equal(onlyOne.canReset, true);
 
   const two = allowedActions(other, "A001", 2);
-  assert.equal(two.deactivate, true);
-  assert.equal(two.unsetAdmin, true);
+  assert.equal(two.canDeactivate, true);
+  assert.equal(two.canUnsetAdmin, true);
 
   // 管理者ではない人は、管理者が1人でも退職にできる
-  assert.equal(allowedActions(emp("E001"), "A001", 1).deactivate, true);
+  assert.equal(allowedActions(emp("E001"), "A001", 1).canDeactivate, true);
 });
 
 test("退職の社員だけ、在籍に戻す・消すができる", () => {
   const retired = allowedActions(emp("E013", { is_active: false }), "A001", 2);
-  assert.equal(retired.reactivate, true);
-  assert.equal(retired.remove, true);
-  assert.equal(retired.reset, false);
-  assert.equal(retired.deactivate, false);
+  assert.equal(retired.canReactivate, true);
+  assert.equal(retired.canRemove, true);
+  assert.equal(retired.canReset, false);
+  assert.equal(retired.canDeactivate, false);
 
   const active = allowedActions(emp("E001"), "A001", 2);
-  assert.equal(active.reactivate, false);
-  assert.equal(active.remove, false);
-  assert.equal(active.reset, true);
-  assert.equal(active.deactivate, true);
+  assert.equal(active.canReactivate, false);
+  assert.equal(active.canRemove, false);
+  assert.equal(active.canReset, true);
+  assert.equal(active.canDeactivate, true);
 });
 
 test("消すのは、社員IDを正しく打ち込んだときだけ", () => {

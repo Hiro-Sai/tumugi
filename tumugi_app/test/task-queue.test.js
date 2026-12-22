@@ -1,12 +1,12 @@
 // =========================================
 // test/task-queue.test.js
-// task-queue.js の単体テスト（実行：npm test）
+// main/task-queue.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
 const assert = require("node:assert/strict");
 
-const { createTaskQueue } = require("../task-queue");
+const { createTaskQueue } = require("../main/task-queue");
 
 // 外から終わらせられる Promise（前の操作が、まだ終わっていない状態を作る）
 function deferred() {

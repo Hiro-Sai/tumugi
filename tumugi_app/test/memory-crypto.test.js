@@ -1,6 +1,6 @@
 // =========================================
 // test/memory-crypto.test.js
-// memory-crypto.js の単体テスト（実行：npm test）
+// main/memory-crypto.js の単体テスト（実行：npm test）
 // =========================================
 
 const test   = require("node:test");
@@ -8,7 +8,7 @@ const assert = require("node:assert/strict");
 
 const {
   newSalt, deriveMemoryKey, encryptMemory, decryptMemory, reencryptMemory, openMemoryRecord,
-} = require("../memory-crypto");
+} = require("../main/memory-crypto");
 
 const MEMORY = { "名前": "たろう", "最近の気分": "上司との関係で少し疲れている" };
 

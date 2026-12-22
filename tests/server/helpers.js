@@ -28,7 +28,7 @@ function fetchOnNewConnection(url, { headers = {}, ...init } = {}) {
 
 // API を呼ぶ。→ { status, json }（JSON でない本文は json: null）
 // body はオブジェクトなら JSON にして送る。文字列ならそのまま送る。
-// Content-Type は、アプリ（main.js の net:serverRequest）と同じく、本文がなくても、いつも application/json を付ける
+// Content-Type は、アプリ（main/relay-ipc.js の requestServer）と同じく、本文がなくても、いつも application/json を付ける
 // （サーバーは、JSON でない POST を 415 で断るため。Content-Type を変えて送るテストは cors.test.js）
 async function api(method, apiPath, { body, token } = {}) {
   const headers = { "Content-Type": "application/json" };

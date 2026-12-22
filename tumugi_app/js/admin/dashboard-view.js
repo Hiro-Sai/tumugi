@@ -1,6 +1,7 @@
 // =========================================
 // js/admin/dashboard-view.js
-// 管理者画面（集計）に出す、棒の幅・点数の文・まれな事象の文。画面には触らない（値を返すだけ）。
+// 管理者画面（集計）に出す、棒の幅・平均スコアの文・まれな事象の文を作る。
+// 画面には触らず、値を返すだけ（js/admin/dashboard.js が画面に入れる）。
 // 画面（import で読み込む）と、単体テスト（test/dashboard-view.test.js）の両方から使う。
 // =========================================
 
@@ -12,22 +13,23 @@ function toNumber(value) {
 }
 
 // 棒の幅（%）。0〜100 に収める。数でなければ 0
-export function barPercent(avgScore) {
-  const n = toNumber(avgScore);
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.min(100, n));
+export function barPercent(averageScore) {
+  const score = toNumber(averageScore);
+  if (!Number.isFinite(score)) return 0;
+  return Math.max(0, Math.min(100, score));
 }
 
 // 平均スコアの文。小数1桁。数でなければ "—"
-export function scoreText(avgScore) {
-  const n = toNumber(avgScore);
-  if (!Number.isFinite(n)) return "—";
-  return n.toFixed(1);
+export function scoreText(averageScore) {
+  const score = toNumber(averageScore);
+  if (!Number.isFinite(score)) return "—";
+  return score.toFixed(1);
 }
 
 // まれな事象（危機的な発言・ハラスメントに関する発言）の文。
-// サーバーが該当人数で3段階に分けて返す（dashboard_data.php の rareEventDisplay）
-//   none → 「なし」、flag_only → 件数も人数も出さない、count → 件数
+// サーバーが、該当した人数で3段階に分けて返す
+// （tumugi_server/api/dashboard_data.php の rareEventDisplay）。
+//   none → 「なし」、flag_only → 「あり（人数は非表示）」（人数も件数も出さない）、count → 件数
 // 知らない値を「なし」にすると、あるものを無いと見せてしまうので "—" にする
 export function rareEventText(display, count) {
   if (display === "none") return "なし";

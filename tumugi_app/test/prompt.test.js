@@ -8,7 +8,7 @@ const assert = require("node:assert/strict");
 
 const {
   NOTE_SEPARATOR, MEMORY_EXTRACT_EVERY,
-  withDynamicNote, stripPlaceholders, buildReplySystemPrompt, buildMemoryPrompt, buildGreeting,
+  withDynamicNote, buildReplySystemPrompt, buildMemoryPrompt, buildGreeting,
   extractLineEnding, buildDynamicNote,
 } = require("../js/chat/prompt");
 
@@ -29,22 +29,10 @@ test("withDynamicNote: ノートは発言の後ろに、区切りを入れて付
 });
 
 // -----------------------------------------
-// stripPlaceholders
-// -----------------------------------------
-test("stripPlaceholders: {{...}} の差し込み口を消す", () => {
-  assert.equal(stripPlaceholders("A{{MEMORY_TEXT}}{{DYNAMIC_NOTE}}B{{DISTANCE_NOTE}}C"), "ABC");
-});
-
-test("stripPlaceholders: 見本の JSON の波かっこは消さない", () => {
-  const template = '出力：{"emotion":"normal","line":"..."}';
-  assert.equal(stripPlaceholders(template), template);
-});
-
-// -----------------------------------------
 // buildReplySystemPrompt
 // -----------------------------------------
 test("buildReplySystemPrompt: 変わらない部分が先頭、記憶と要約は末尾", () => {
-  const prompt = buildReplySystemPrompt("キャラクターの指示{{MEMORY_TEXT}}", "\n【記憶】名前：たろう", "\n【要約】残業の話");
+  const prompt = buildReplySystemPrompt("キャラクターの指示", "\n【記憶】名前：たろう", "\n【要約】残業の話");
   assert.equal(prompt, "キャラクターの指示\n【記憶】名前：たろう\n【要約】残業の話");
 });
 

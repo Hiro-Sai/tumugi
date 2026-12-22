@@ -20,12 +20,7 @@
     "files": [
       "main.js",
       "preload.js",
-      "net-policy.js",
-      "memory-crypto.js",
-      "ollama-relay.js",
-      "safe-fetch.js",
-      "task-queue.js",
-      "ipc-guard.js",
+      "main/**",
       "index.html",
       "login.html",
       "admin-dashboard.html",

@@ -46,7 +46,7 @@ function getDbConnection(): PDO {
 // - POST は、Content-Type が application/json のものだけを受け付け、ほかは DB に触れる前に 415 で断る。
 //   ブラウザは、text/plain・フォームの形・Content-Type なしなら、サーバーの許しがなくても、ほかのページから送れる。
 //   断らないと、ほかのページからログインを試して、他人の社員IDをロックさせられる。
-//   アプリは、いつも application/json を付けて送る（main.js の net:serverRequest）。
+//   アプリは、いつも application/json を付けて送る（tumugi_app/main/relay-ipc.js の requestServer）。
 // （レビューの B2。2026-11-20 に、CORS の設定を消して、この形にした）
 // - 捕まえていない例外は、JSON の 500 で返す（respondUncaughtException。レビューの A5）。
 // -----------------------------------------

@@ -7,11 +7,11 @@
 
 const WEEKDAYS = Object.freeze(["日", "月", "火", "水", "木", "金", "土"]);
 
-const pad2 = (n) => String(n).padStart(2, "0");
+const padTwoDigits = (number) => String(number).padStart(2, "0");
 
 // "18:42"（24時間、ゼロ埋め）
 export function formatTime(date) {
-  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  return `${padTwoDigits(date.getHours())}:${padTwoDigits(date.getMinutes())}`;
 }
 
 // "11月11日（水）"
@@ -21,7 +21,7 @@ export function formatHeaderDate(date) {
 
 // "2026-11-11"（日が同じかどうかを比べるための印）
 export function dayKey(date) {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`;
 }
 
 // 日の区切りに出す文。同じ日は「今日」、前の日は「昨日」、それ以外は日付
@@ -33,17 +33,17 @@ export function dayLabel(date, now) {
   return formatHeaderDate(date);
 }
 
-// 日の区切りを入れるか。まだ何も出していない（prevKey が null）か、日が変わったとき
-export function needsDaySeparator(prevKey, date) {
-  return prevKey === null || prevKey === undefined || prevKey !== dayKey(date);
+// 日の区切りを入れるか。まだ何も出していない（previousKey が null）か、日が変わったとき
+export function needsDaySeparator(previousKey, date) {
+  return previousKey === null || previousKey === undefined || previousKey !== dayKey(date);
 }
 
 // 左の欄の状態の文。話している間は、ほかの状態より優先する。
-// expired は、ログインの期限が切れて、入力を止めているか（「話を聞いています」のままだと、入力できるように見えるため）
-export function statusText({ busy, speaking, expired = false }) {
-  if (speaking) return "話しています";
-  if (expired) return "ログインを待っています";
-  if (busy) return "考えています";
+// isSessionExpired は、ログインの期限が切れて、入力を止めているか（「話を聞いています」のままだと、入力できるように見えるため）
+export function statusText({ isBusy, isSpeaking, isSessionExpired = false }) {
+  if (isSpeaking) return "話しています";
+  if (isSessionExpired) return "ログインを待っています";
+  if (isBusy) return "考えています";
   return "話を聞いています";
 }
 
@@ -58,7 +58,7 @@ export const STARTERS = Object.freeze([
 // つむぎへの1回の発言の上限（文字）。Gemma 4 では、日本語1文字が約0.53語なので、1000文字は約530語。
 // 会話が長くなって要約の直前（最大で約6000語）でも、num_ctx（8192）に収まる。
 // 上限がないと、とても長い文を送ったときに、Ollama が、つむぎへの指示まで黙って削ってしまう
-// （2026-11-20 に確かめた。2万文字の発言で、指示が消えた。レビューの A2）
+// （2026-11-20 に確かめた。2万文字の発言で、指示が消えた）
 export const MAX_INPUT_CHARS = 1000;
 // 残りの文字数を出し始める残りの数（短い発言のときに、数字が目に入らないように）
 const INPUT_COUNT_FROM_REST = 200;

@@ -56,5 +56,5 @@ export function updateStatus() {
   // 最初に入力できるようになるまで（同意の窓などが出ているあいだも）は、「考えています」ではなく準備中と出す
   el.textContent = (!state.isReady && !state.isSpeaking)
     ? "準備しています"
-    : ChatView.statusText({ busy: state.isBusy, speaking: state.isSpeaking, expired: state.isSessionExpired });
+    : ChatView.statusText({ isBusy: state.isBusy, isSpeaking: state.isSpeaking, isSessionExpired: state.isSessionExpired });
 }

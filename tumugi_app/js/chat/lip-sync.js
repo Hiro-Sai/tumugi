@@ -10,54 +10,70 @@
 // =========================================
 
 // 口を開ける母音。声の出ない母音（大文字。「です」の「す」など）・ん（N）・っ（cl）・息つぎ（pau）は閉じる
-export const OPEN_VOWELS = Object.freeze(["a", "i", "u", "e", "o"]);
+const OPEN_VOWELS = Object.freeze(["a", "i", "u", "e", "o"]);
 
 // 開いているあいだに挟まる、これより短い「閉じ」は開いたままにする（チカチカして見えるため）。
 // 大きくすると口の動きがゆっくりになり、小さくすると細かく動く
-export const MIN_CLOSE_SEC = 0.04;
+const MIN_CLOSE_SEC = 0.04;
 
 // 疑問文の句は、VOICEVOX が終わりに語尾上げの音を足す（2026-10-16 に測って、1句あたり約0.15秒）
-export const INTERROGATIVE_EXTRA_SEC = 0.15;
+const INTERROGATIVE_EXTRA_SEC = 0.15;
 
-const seconds = (value) => (typeof value === "number" && value > 0 ? value : 0);
+// 長さとして使えない値（数でない・0以下）は 0 秒として扱う
+function positiveSecondsOrZero(value) {
+  return typeof value === "number" && value > 0 ? value : 0;
+}
 
-// 戻り値：[{ start, end, open }]（秒。時間の順で、隣どうしは開く・閉じるが交互になる）
-// speedScale（話す速さ）は音の長さにだけ効かせ、前後の無音には効かせない（アプリは 1 のまま使っている）
-export function buildMouthTimeline(query) {
-  if (!query || !Array.isArray(query.accent_phrases)) return [];
-  const speed = typeof query.speedScale === "number" && query.speedScale > 0 ? query.speedScale : 1;
+// audio_query の音を、[{ length, isOpen }]（長さは秒）の並びにする。長さ0の音は入れない。
+// speedScale（話す速さ）は音の長さにだけ効かせ、前後の無音には効かせない
+// （アプリは speedScale を変えないので、VOICEVOX の既定の 1 のまま使っている）
+function listSounds(audioQuery) {
+  const speedScale = typeof audioQuery.speedScale === "number" && audioQuery.speedScale > 0 ? audioQuery.speedScale : 1;
 
-  const pieces = [[seconds(query.prePhonemeLength), false]]; // [長さ, 開くか]
-  for (const phrase of query.accent_phrases) {
+  const sounds = [{ length: positiveSecondsOrZero(audioQuery.prePhonemeLength), isOpen: false }];
+  for (const phrase of audioQuery.accent_phrases) {
     for (const mora of phrase?.moras ?? []) {
-      pieces.push([seconds(mora.consonant_length) / speed, false]);
-      pieces.push([seconds(mora.vowel_length) / speed, OPEN_VOWELS.includes(mora.vowel)]);
+      sounds.push({ length: positiveSecondsOrZero(mora.consonant_length) / speedScale, isOpen: false });
+      sounds.push({ length: positiveSecondsOrZero(mora.vowel_length) / speedScale, isOpen: OPEN_VOWELS.includes(mora.vowel) });
     }
-    if (phrase?.is_interrogative) pieces.push([INTERROGATIVE_EXTRA_SEC / speed, true]);
-    if (phrase?.pause_mora) pieces.push([seconds(phrase.pause_mora.vowel_length) / speed, false]);
+    if (phrase?.is_interrogative) sounds.push({ length: INTERROGATIVE_EXTRA_SEC / speedScale, isOpen: true });
+    if (phrase?.pause_mora) {
+      sounds.push({ length: positiveSecondsOrZero(phrase.pause_mora.vowel_length) / speedScale, isOpen: false });
+    }
   }
-  pieces.push([seconds(query.postPhonemeLength), false]);
+  sounds.push({ length: positiveSecondsOrZero(audioQuery.postPhonemeLength), isOpen: false });
+  return sounds.filter(sound => sound.length !== 0);
+}
 
-  // 同じ状態が続く区間をまとめる
-  const runs = [];
-  for (const [length, open] of pieces) {
-    if (length === 0) continue;
-    if (runs.length && runs[runs.length - 1].open === open) runs[runs.length - 1].length += length;
-    else runs.push({ length, open });
+// 同じ状態が続く区間を1つにまとめる
+function mergeSameState(runs) {
+  const merged = [];
+  for (const run of runs) {
+    const last = merged[merged.length - 1];
+    if (last && last.isOpen === run.isOpen) last.length += run.length;
+    else merged.push({ length: run.length, isOpen: run.isOpen });
   }
+  return merged;
+}
 
-  // 開いているあいだに挟まる短い「閉じ」を開いたままにして、もう一度まとめる
-  const smoothed = [];
-  runs.forEach((run, i) => {
-    const between = i > 0 && i < runs.length - 1 && runs[i - 1].open && runs[i + 1].open;
-    const open = run.open || (between && run.length < MIN_CLOSE_SEC);
-    if (smoothed.length && smoothed[smoothed.length - 1].open === open) smoothed[smoothed.length - 1].length += run.length;
-    else smoothed.push({ length: run.length, open });
+// 開いているあいだに挟まる短い「閉じ」を、開いたものにする
+function fillShortCloses(runs) {
+  return runs.map((run, i) => {
+    const isBetweenOpens = i > 0 && i < runs.length - 1 && runs[i - 1].isOpen && runs[i + 1].isOpen;
+    return { length: run.length, isOpen: run.isOpen || (isBetweenOpens && run.length < MIN_CLOSE_SEC) };
   });
+}
+
+// 戻り値：[{ start, end, isOpen }]（秒。時間の順で、隣どうしは開く・閉じるが交互になる）
+export function buildMouthTimeline(audioQuery) {
+  if (!audioQuery || !Array.isArray(audioQuery.accent_phrases)) return [];
+
+  const runs = mergeSameState(listSounds(audioQuery));
+  const smoothed = mergeSameState(fillShortCloses(runs));
 
   let time = 0;
-  return smoothed.map(({ length, open }) => {
-    const segment = { start: time, end: time + length, open };
+  return smoothed.map(({ length, isOpen }) => {
+    const segment = { start: time, end: time + length, isOpen };
     time += length;
     return segment;
   });
@@ -66,8 +82,8 @@ export function buildMouthTimeline(query) {
 // 再生中の時刻（秒）で、口を開けるか
 export function isMouthOpenAt(timeline, time) {
   if (!Array.isArray(timeline)) return false;
-  const segment = timeline.find(s => time >= s.start && time < s.end);
-  return segment ? segment.open : false;
+  const segment = timeline.find(candidate => time >= candidate.start && time < candidate.end);
+  return segment ? segment.isOpen : false;
 }
 
 // -----------------------------------------
@@ -85,9 +101,9 @@ export const BASE_MOUTH_OPEN = Object.freeze({
 });
 
 // 戻り値："open"（元の絵）／"close"（まばたき）／"talk"（口を元と反対にした絵）
-export function faceImageState({ emotion, blinking, speaking, mouthOpen, hasTalkImage }) {
-  if (blinking) return "close";
-  if (!speaking || !hasTalkImage) return "open";
-  const baseOpen = BASE_MOUTH_OPEN[emotion] === true;
-  return mouthOpen === baseOpen ? "open" : "talk";
+export function faceImageState({ emotion, isBlinking, isSpeaking, isMouthOpen, hasTalkImage }) {
+  if (isBlinking) return "close";
+  if (!isSpeaking || !hasTalkImage) return "open";
+  const isBaseMouthOpen = BASE_MOUTH_OPEN[emotion] === true;
+  return isMouthOpen === isBaseMouthOpen ? "open" : "talk";
 }

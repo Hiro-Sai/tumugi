@@ -19,16 +19,20 @@ const appDir = path.join(__dirname, "..");
 const SENSITIVE_NAMES = [
   // 気持ちと安全の判定（感情ログに送る値と、サーバーの返事のスコア）
   "emotion", "userEmotion", "currentEmotion", "isCrisis", "crisis", "harassment", "harassmentType",
-  "safety", "record", "score",
+  "safety", "record", "score", "harassmentMatch", "userEmotions", "emotionStreak", "latestEmotion",
   // 発言・返事・会話の履歴
   "userText", "text", "reply", "content", "line", "share", "question", "messages", "history",
-  "summaryTarget", "conversation", "response", "receivedText", "pendingGreetingText", "audioQuery",
+  "summaryTarget", "conversation", "response", "receivedText", "pendingGreetingText", "audioQuery", "character",
+  "assistantMessage", "pendingRebuild", "newRebuild", "replies", "previousLineAndQuestion", "recentReplyText",
+  "assistantText", "conversationText", "bodyToSend", "requestPath", "parsedLine", "pendingText",
   // つむぎの記憶（value は、記憶の項目の中身。js/chat/memory.js の memoryToText）
-  "memory", "userMemory", "facts", "currentMemory", "value",
+  "memory", "userMemory", "facts", "currentMemory", "cleanedMemory", "value", "trimmedName", "greetingName",
+  "exhibitMemory",
   // サーバーの返事（中身をまるごと出さない）
-  "data",
+  "data", "loginResponse", "dashboardData", "rareEvent",
   // パスワードとトークン
-  "password", "newPassword", "currentPassword", "confirmPassword", "token",
+  "password", "newPassword", "currentPassword", "confirmPassword", "token", "leftoverToken",
+  "credentials", "temporaryPassword", "pendingTemporaryPassword", "shownPassword",
 ];
 
 // 引用符の文字列（'…' か "…"）を飛ばし、閉じた引用符の次の位置を返す
@@ -110,12 +114,15 @@ test("console の引数の読み方：文字列の中は見ず、テンプレー
 });
 
 test("アプリの JS の console に、気持ち・発言・記憶・パスワード・トークンを入れる名前を渡さない", () => {
-  // 画面の JS は、下のフォルダまで読む。読めずに見張らないまま通るのを防ぐため、数も確かめる
+  // 画面の JS と main/ は、下のフォルダまで読む。読めずに見張らないまま通るのを防ぐため、数も確かめる
   const screenFiles = listAppFiles("js");
   assert.ok(screenFiles.length >= 17, `画面の JS が ${screenFiles.length} 個しか見つからない`);
+  const mainFiles = listAppFiles("main");
+  assert.ok(mainFiles.length >= 15, `main/ の JS が ${mainFiles.length} 個しか見つからない`);
   const files = [
-    // main 側は、直下の .js だけ（下のフォルダには node_modules があるため、下までは読まない）
+    // 直下の .js（main.js・preload.js）。下のフォルダには node_modules があるため、ここでは下までは読まない
     ...fs.readdirSync(appDir).filter(name => name.endsWith(".js")),
+    ...mainFiles,
     ...screenFiles,
   ];
 
